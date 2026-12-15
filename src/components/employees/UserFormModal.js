@@ -1,0 +1,28 @@
+'use client';
+import { useEffect, useState } from 'react';
+import { useAuth } from '@/context/AuthContext';
+import { useToast } from '@/context/ToastContext';
+import { usersService } from '@/services';
+import { ROLES } from '@/lib/constants';
+import { Button, Field, Input, Modal, Select } from '@/components/ui';
+
+export function UserFormModal({ open, onClose, user: edit, onSaved }) {
+  const { isOwner, directory, user: me } = useAuth(); const toast = useToast(); const [busy, setBusy] = useState(false);
+  const empty = { name: '', email: '', phone: '', role: 'employee', designation: '', reportingManagerId: isOwner ? '' : me.id, password: '' };
+  const [f, setF] = useState(empty);
+  useEffect(() => { if (open) setF(edit ? { ...empty, ...Object.fromEntries(Object.keys(empty).map((k) => [k, edit[k] ?? ''])), password: '' } : empty); // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, edit]);
+  const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
+  const managers = directory.filter((u) => u.role === 'manager' && u.status === 'active');
+  return <Modal open={open} onClose={onClose} title={edit ? 'Edit user' : 'Add user'} footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button loading={busy} disabled={!f.name.trim() || !f.email.trim()} onClick={async () => { setBusy(true); try { const payload = { ...f, reportingManagerId: f.reportingManagerId || null }; if (!payload.password) delete payload.password; edit ? await usersService.update(edit.id, payload) : await usersService.create(payload); toast.success(edit ? 'User updated' : `User created${!f.password ? ' (default password: password123)' : ''}`); onSaved?.(); onClose(); } catch (e) { toast.error(e); } finally { setBusy(false); } }}>{edit ? 'Save' : 'Create user'}</Button></>}>
+    <div className="grid gap-4 sm:grid-cols-2">
+      <Field label="Full name" required><Input value={f.name} onChange={set('name')} /></Field>
+      <Field label="Email" required><Input type="email" value={f.email} onChange={set('email')} /></Field>
+      <Field label="Phone"><Input value={f.phone} onChange={set('phone')} /></Field>
+      <Field label="Designation"><Input value={f.designation} onChange={set('designation')} placeholder="e.g. Sales Executive" /></Field>
+      <Field label="Role" hint={isOwner ? 'Owner can create managers and employees' : 'Managers can only create employees'}><Select value={f.role} onChange={set('role')} options={ROLES.filter((r) => r.value !== 'owner' && (isOwner || r.value === 'employee'))} disabled={!!edit && !isOwner} /></Field>
+      {f.role === 'employee' && <Field label="Reporting manager"><Select value={f.reportingManagerId} onChange={set('reportingManagerId')} placeholder="None" options={managers.map((m) => ({ value: m.id, label: m.name }))} disabled={!isOwner} /></Field>}
+      {!edit && <Field label="Temporary password" hint="Leave blank for password123" className="sm:col-span-2"><Input type="text" value={f.password} onChange={set('password')} /></Field>}
+    </div>
+  </Modal>;
+}

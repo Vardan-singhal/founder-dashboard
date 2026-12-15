@@ -1,0 +1,35 @@
+'use client';
+import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { authService, usersService, settingsService, getToken, setToken } from '@/services';
+const Ctx = createContext(null);
+export function AuthProvider({ children }) {
+  const [state, setState] = useState({ loading: true, user: null, company: null, permissions: null, settings: null, directory: [] });
+  const load = useCallback(async () => {
+    if (!getToken()) { setState((s) => ({ ...s, loading: false, user: null })); return; }
+    try {
+      const me = await authService.me();
+      const [permissions, settings, directory] = await Promise.all([settingsService.permissions(), settingsService.get(), usersService.directory()]);
+      setState({ loading: false, user: me.user, company: me.company, permissions, settings, directory });
+    } catch (e) { if (e.status === 401 || e.status === 403) setToken(null); setState((s) => ({ ...s, loading: false, user: null })); }
+  }, []);
+  useEffect(() => { load(); const onUnauth = () => { setToken(null); setState((s) => ({ ...s, user: null, loading: false })); }; window.addEventListener('founderos:unauthorized', onUnauth); return () => window.removeEventListener('founderos:unauthorized', onUnauth); }, [load]);
+  const value = useMemo(() => ({
+    ...state,
+    isOwner: state.user?.role === 'owner', isManager: state.user?.role === 'manager', isEmployee: state.user?.role === 'employee',
+    can: (module, action = 'view') => { const u = state.user; if (!u) return false; if (u.role === 'owner') return true; return !!state.permissions?.[u.role]?.[module]?.[action]; },
+    login: async (email, password) => { await authService.login(email, password); await load(); },
+    register: async (data) => { await authService.register(data); await load(); },
+    logout: async () => { await authService.logout(); setState((s) => ({ ...s, user: null, company: null })); },
+    switchUser: async (id) => { authService.switchUser(id); setState((s) => ({ ...s, loading: true })); await load(); },
+    refresh: load,
+    setUser: (user) => setState((s) => ({ ...s, user })),
+    setSettings: (settings) => setState((s) => ({ ...s, settings })),
+    setPermissions: (permissions) => setState((s) => ({ ...s, permissions })),
+    userName: (id) => state.directory.find((u) => u.id === id)?.name || (id ? 'Unknown' : '—'),
+    userById: (id) => state.directory.find((u) => u.id === id) || null,
+    teamMembers: () => { const u = state.user; if (!u) return []; const act = state.directory.filter((x) => x.status === 'active'); if (u.role === 'owner') return act; if (u.role === 'manager') return act.filter((x) => x.id === u.id || x.reportingManagerId === u.id); return act.filter((x) => x.id === u.id); },
+    assignableUsers: () => { const u = state.user; if (!u) return []; const act = state.directory.filter((x) => x.status === 'active' && x.role !== 'owner'); if (u.role === 'owner') return act; if (u.role === 'manager') return act.filter((x) => x.reportingManagerId === u.id || x.id === u.id); return act.filter((x) => x.id === u.id); },
+  }), [state, load]);
+  return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
+}
+export const useAuth = () => useContext(Ctx);

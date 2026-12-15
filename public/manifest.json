@@ -1,0 +1,50 @@
+{
+  "name": "Founder OS - Business Management & CRM",
+  "short_name": "Founder OS",
+  "description": "Leads, clients, projects, tasks, meetings and field visit tracking for service businesses.",
+  "start_url": "/dashboard",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#F4F1FB",
+  "theme_color": "#A9C4EC",
+  "categories": [
+    "business",
+    "productivity"
+  ],
+  "icons": [
+    {
+      "src": "/icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "My day plan",
+      "url": "/visits",
+      "description": "Today's visits"
+    },
+    {
+      "name": "Leads",
+      "url": "/leads"
+    },
+    {
+      "name": "Tasks",
+      "url": "/tasks"
+    }
+  ]
+}

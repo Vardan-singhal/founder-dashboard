@@ -1,0 +1,21 @@
+import { api } from './http';
+export const leadsService = {
+  list: (params) => api.get('/leads', params),
+  pipeline: () => api.get('/leads/pipeline'),
+  get: (id) => api.get(`/leads/${id}`),
+  create: (data) => api.post('/leads', data),
+  update: (id, data) => api.patch(`/leads/${id}`, data),
+  remove: (id) => api.delete(`/leads/${id}`),
+  bulkDelete: (ids) => api.post('/leads/bulk-delete', { ids }),
+  bulkAssign: (ids, assigneeId) => api.post('/leads/bulk-assign', { ids, assigneeId }),
+  assign: (id, assigneeId) => api.post(`/leads/${id}/assign`, { assigneeId }),
+  changeStage: (id, stage, note) => api.post(`/leads/${id}/stage`, { stage, note }),
+  addInteraction: (id, data) => api.post(`/leads/${id}/interactions`, data),
+  addFollowUp: (id, data) => api.post(`/leads/${id}/follow-ups`, data),
+  updateFollowUp: (id, fid, data) => api.patch(`/leads/${id}/follow-ups/${fid}`, data),
+  requestProposal: (id, note) => api.post(`/leads/${id}/proposal/request`, { note }),
+  reviewProposal: (id, decision, comment) => api.post(`/leads/${id}/proposal/review`, { decision, comment }),
+  markWon: (id, data) => api.post(`/leads/${id}/won`, data),
+  markLost: (id, data) => api.post(`/leads/${id}/lost`, data),
+  reopen: (id) => api.post(`/leads/${id}/reopen`),
+};
