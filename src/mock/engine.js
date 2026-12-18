@@ -15,7 +15,7 @@ const isBrowser = () => typeof window !== 'undefined';
 export function loadDb() {
   if (db) return db;
   if (isBrowser()) {
-    try { const raw = localStorage.getItem(STORAGE_KEYS.db); if (raw) { const parsed = JSON.parse(raw); if (parsed.version === SEED_VERSION) { db = parsed; return db; } } } catch { /* corrupted storage: reseed */ }
+    try { const raw = localStorage.getItem(STORAGE_KEYS.db); if (raw) { const parsed = JSON.parse(raw); if (parsed.version === SEED_VERSION) { db = parsed; db.permissions.manager.invoices ??= { view: true, create: true, edit: false, delete: false, assign: false }; return db; } } } catch { /* corrupted storage: reseed */ }
   }
   db = buildSeed(new Date()); saveDb(); return db;
 }

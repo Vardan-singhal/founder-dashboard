@@ -6,7 +6,7 @@ import {
   LayoutDashboard, Zap, Users, Globe, Building2, FolderKanban, CheckSquare, CalendarDays,
   MapPin, Radar, UserCog, BarChart3, History, Settings, Plug, ShieldCheck, Bell, Sun, Moon,
   LogOut, WifiOff, CloudUpload, X, Download, MoreHorizontal,
-  UserCircle, Search, PanelLeftClose, PanelLeftOpen, ArrowUpRight,
+  UserCircle, Search, PanelLeftClose, PanelLeftOpen, ArrowUpRight, ReceiptText,
 } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { useTheme } from '@/context/ThemeContext';
@@ -31,6 +31,7 @@ export const NAV = [
   { href: '/employees', label: 'Employees', icon: UserCog, module: 'employees' },
   { href: '/reports', label: 'Reports', icon: BarChart3, module: 'reports' },
   { href: '/activity', label: 'Activity', icon: History, module: 'activity' },
+  { href: '/invoices', label: 'Invoices', icon: ReceiptText, module: 'invoices' },
   { href: '/settings', label: 'Settings', icon: Settings, module: 'settings', group: 'Admin' },
   { href: '/settings/integrations', label: 'Integrations', icon: Plug, module: 'integrations', group: 'Admin' },
   { href: '/settings/permissions', label: 'Permissions', icon: ShieldCheck, module: 'permissions', group: 'Admin' },

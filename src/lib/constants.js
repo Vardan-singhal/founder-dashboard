@@ -53,7 +53,7 @@ export const ENQUIRY_STATUSES = [
 // Modules used by the sidebar and the permission matrix. Keep in sync with docs/API_CONTRACT.md.
 export const MODULES = [
   { key: 'dashboard', label: 'Dashboard' }, { key: 'leads', label: 'Leads & Sales' }, { key: 'enquiries', label: 'Website enquiries' },
-  { key: 'clients', label: 'Clients' }, { key: 'projects', label: 'Projects' }, { key: 'tasks', label: 'Tasks' }, { key: 'meetings', label: 'Meetings & Calendar' },
+  { key: 'clients', label: 'Clients' }, { key: 'invoices', label: 'Invoices' }, { key: 'projects', label: 'Projects' }, { key: 'tasks', label: 'Tasks' }, { key: 'meetings', label: 'Meetings & Calendar' },
   { key: 'visits', label: 'Field visits' }, { key: 'tracking', label: 'Shift tracking' }, { key: 'employees', label: 'Employees' },
   { key: 'action_centre', label: 'Action centre' }, { key: 'reports', label: 'Reports' }, { key: 'activity', label: 'Activity history' },
   { key: 'integrations', label: 'Integrations' }, { key: 'permissions', label: 'Permissions' }, { key: 'settings', label: 'Settings' },

@@ -18,8 +18,8 @@ export function AddressSearch({ value, onChange }) {
   return (
     <div className="space-y-3">
       <div className="relative">
-        <Search className="pointer-events-none absolute left-3 top-3 h-4 w-4 text-slate-400" />
-        <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search address or landmark (OpenStreetMap)" className="pl-9" />
+        <Search className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" aria-hidden="true" />
+        <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search address or landmark (OpenStreetMap)" className="fo-input-icon" />
         {(results.length > 0 || busy) && <ul className="absolute z-30 mt-1 max-h-56 w-full overflow-auto rounded-xl border border-slate-200 bg-white py-1 shadow-xl dark:border-slate-700 dark:bg-slate-800">{busy && <li className="px-3 py-2 text-xs text-slate-500">Searching…</li>}{results.map((r) => <li key={r.id}><button type="button" onClick={() => pick(r)} className="flex w-full items-start gap-2 px-3 py-2 text-left text-sm hover:bg-slate-50 dark:hover:bg-slate-700"><MapPin className="mt-0.5 h-4 w-4 shrink-0 text-indigo-500" /><span>{r.label}</span></button></li>)}</ul>}
       </div>
       {err && <p className="text-xs text-amber-600">{err}</p>}
