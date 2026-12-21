@@ -2,14 +2,15 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { format } from 'date-fns';
-import { Download, FileText, Plus, ReceiptText, ClipboardList, Trash2, Upload, Eye, Loader2 } from 'lucide-react';
+import { FileText, Plus, ReceiptText, ClipboardList, Trash2, Upload, Eye, Loader2 } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/context/ToastContext';
 import { Button, Card, Field, Input, PageHeader, Select, Textarea, EmptyState } from '@/components/ui';
 import { RequireModule } from '@/components/layout/AppShell';
+import { BillingPdfActions } from '@/components/BillingPdfActions';
 import { clientsService } from '@/services';
 import { uid } from '@/lib/utils';
-import { analyzeStoredInvoice, downloadInvoice, invoiceTemplateStorage, invoiceTotal, money, readInvoiceSample, renderInvoice, invoiceLineAmount, invoiceGrandTotal, invoiceAdjustments, invoiceSummaryValue } from '@/lib/invoices';
+import { analyzeStoredInvoice, createInvoicePdf, invoiceTemplateStorage, invoiceTotal, money, readInvoiceSample, renderInvoice, invoiceLineAmount, invoiceGrandTotal, invoiceAdjustments, invoiceSummaryValue } from '@/lib/invoices';
 
 const today = () => format(new Date(), 'yyyy-MM-dd');
 const documentNumber = (prefix) => prefix + '-' + today().replaceAll('-', '') + '-' + uid('doc').slice(4).toUpperCase();
@@ -50,6 +51,7 @@ function DocumentEditor({ storageKey, kind }) {
   const [uploadProgress, setUploadProgress] = useState('');
   const [analysisError, setAnalysisError] = useState('');
   const [generating, setGenerating] = useState(false);
+  const [generated, setGenerated] = useState(null);
   const [clients, setClients] = useState([]);
   const [clientError, setClientError] = useState('');
   const [clientLoading, setClientLoading] = useState(true);
@@ -178,8 +180,9 @@ function DocumentEditor({ storageKey, kind }) {
     try {
       const images = await renderInvoice(template, invoice);
       const prefix = layout.fields.find((field) => field.key === 'number')?.prefix;
-      await downloadInvoice(template, images, prefix ? prefix + '-' + values.number : values.number || documentNumber(numberPrefix));
-      toast.success(`${label} generated`);
+      const number = prefix ? prefix + '-' + values.number : values.number || documentNumber(numberPrefix);
+      const file = await createInvoicePdf(template, images, number, kind);
+      setGenerated({ client, file, kind, label, number });
     } catch (error) {
       toast.error(error);
     } finally {
@@ -194,7 +197,7 @@ function DocumentEditor({ storageKey, kind }) {
     <PageHeader title={title} subtitle={`Upload a sample to detect its fields and create ${title.toLowerCase()} for your clients.`} actions={template && <>
       <Button icon={Plus} variant="secondary" disabled={uploading} onClick={resetInvoice}>{`New ${kind}`}</Button>
       {uploadButton}
-      <Button icon={Download} disabled={!valid || !!previewError} loading={generating} onClick={generate}>Generate PDF</Button>
+      <Button icon={FileText} disabled={!valid || !!previewError} loading={generating} onClick={generate}>Generate PDF</Button>
     </>} />
     {analysisError && <div role="alert" className="mb-4 rounded-xl border border-red-500/25 bg-red-500/10 p-4 text-sm text-[var(--text)]">{analysisError}</div>}
     {loading || uploading ? <Card><div role="status" className="flex items-center gap-3 py-6 text-sm text-[var(--muted)]"><Loader2 className="h-5 w-5 animate-spin" />{uploadProgress || `Loading ${kind} template…`}</div></Card> :
@@ -247,7 +250,7 @@ function DocumentEditor({ storageKey, kind }) {
               </div>}
               {adjustments.length > 0 && <div className="flex items-center justify-between text-sm text-[var(--muted)]"><span>Subtotal</span><span>{money(invoiceTotal(items, layout), currency)}</span></div>}
               <div className="flex items-center justify-between gap-3 border-t border-[var(--divider)] pt-4 text-sm font-bold"><span>Total amount</span><span className="text-xl">{money(total, currency)}</span></div>
-              <Button className="w-full" icon={Download} disabled={!valid || !!previewError} loading={generating} onClick={generate}>{`Generate & download ${kind}`}</Button>
+              <Button className="w-full" icon={FileText} disabled={!valid || !!previewError} loading={generating} onClick={generate}>{`Generate ${kind}`}</Button>
             </div>
           </Card>
         </div>
@@ -261,5 +264,6 @@ function DocumentEditor({ storageKey, kind }) {
           </div>}
         </Card>
       </div>}
+    {generated && <BillingPdfActions generated={generated} onClose={() => setGenerated(null)} />}
   </div>;
 }

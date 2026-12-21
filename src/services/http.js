@@ -18,7 +18,8 @@ function buildUrl(path, params) {
 }
 async function viaHttp(method, path, params, body, headers = {}) {
   const token = USE_COOKIE_SESSION ? null : getToken(); let res;
-  try { res = await fetch(buildUrl(path, params), { method, headers: { 'Content-Type': 'application/json', Accept: 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}), ...headers }, body: body !== undefined ? JSON.stringify(body) : undefined, credentials: 'include' }); }
+  const multipart = body instanceof FormData;
+  try { res = await fetch(buildUrl(path, params), { method, headers: { ...(!multipart ? { 'Content-Type': 'application/json' } : {}), Accept: 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}), ...headers }, body: multipart ? body : body !== undefined ? JSON.stringify(body) : undefined, credentials: 'include' }); }
   catch (e) { throw new HttpError(0, 'Network error. Check your connection.', 'NETWORK'); }
   const json = await res.json().catch(() => ({}));
   if (!res.ok) throw new HttpError(res.status, json.error?.message || res.statusText || 'Request failed', json.error?.code, json.error?.details);

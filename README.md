@@ -46,6 +46,8 @@ npm run smtp:test -- recipient@example.com # Send a test to a chosen address
 
 The server mailer supports text messages and PDF attachments. The test command reports when the SMTP server accepts the message. Check the receiving mailbox to confirm delivery. The invoice and quotation screens generate PDFs in the browser and use browser-local templates.
 
+After generating an invoice or quotation, choose **Download** or **Share**. Email sends the generated PDF to the selected client's email in live mode and accepts files up to 4 MiB. WhatsApp uses the device's file-sharing menu when available. The web fallback opens WhatsApp with a draft message so you can attach the downloaded PDF manually.
+
 ## 2. Folder structure
 
 ```

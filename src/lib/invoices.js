@@ -281,7 +281,7 @@ export async function analyzeStoredInvoice(template, suppliedContext, options = 
   }
 }
 
-export async function downloadInvoice(template, pages, number) {
+export async function createInvoicePdf(template, pages, number, kind = 'invoice') {
   const { PDFDocument } = await import('pdf-lib');
   const pdf = await PDFDocument.create();
   for (const image of pages) {
@@ -291,10 +291,15 @@ export async function downloadInvoice(template, pages, number) {
     page.drawImage(png, { x: 0, y: 0, width: source.pageWidth, height: source.pageHeight });
   }
   const bytes = await pdf.save();
-  const url = URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' }));
+  const filename = number.replace(/[^a-zA-Z0-9._-]/g, '_').replace(/^\.+/, '').slice(0, 116) || kind;
+  return new File([bytes], filename + '.pdf', { type: 'application/pdf' });
+}
+
+export function downloadInvoicePdf(file) {
+  const url = URL.createObjectURL(file);
   const link = document.createElement('a');
   link.href = url;
-  link.download = (number.replace(/[^a-zA-Z0-9._-]/g, '_') || 'invoice') + '.pdf';
+  link.download = file.name;
   link.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  setTimeout(() => URL.revokeObjectURL(url), 30_000);
 }

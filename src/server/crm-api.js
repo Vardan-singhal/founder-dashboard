@@ -3,6 +3,7 @@ import { emptyWorkspace } from '@/mock/seed';
 import { ApiError, executeRoute } from '@/mock';
 import { inTeam, scopedClients, scopedLeads, scopedMeetings, scopedProjects, scopedTasks, scopedVisits } from '@/mock/handlers.core';
 import { crmCollections, runWorkspaceRequest } from './crm-store';
+import { readBillingEmail, sendBillingPdf } from './billing-email';
 import {
   crmId, crmOrigin, digest, emailAddress, hashPassword, issueSession, rateLimit,
   sessionResponse, sessionToken, verifyPassword,
@@ -51,12 +52,16 @@ function safeJson(value, depth = 0) {
   }
 }
 
-async function readBody(request, publicEnquiry) {
-  if (request.method === 'GET') return {};
+function assertRequestOrigin(request) {
   const origin = request.headers.get('origin');
-  if (!publicEnquiry && origin && origin !== crmOrigin(request)) {
+  if (origin && origin !== crmOrigin(request)) {
     throw new ApiError(403, 'This request must come from the CRM website.');
   }
+}
+
+async function readBody(request, publicEnquiry) {
+  if (request.method === 'GET') return {};
+  if (!publicEnquiry) assertRequestOrigin(request);
   if (Number(request.headers.get('content-length')) > maxRequestBytes) {
     throw new ApiError(413, 'The request or attachment is too large.');
   }
@@ -156,7 +161,7 @@ function invitationDetails(state, member, credential) {
   return { member, workspace: state.companies[0].name, credential };
 }
 
-async function authenticated(request, { workspaces, sessions }, path, query, body, token) {
+async function authenticated(request, { workspaces, sessions, limits }, path, query, body, token) {
   if (!token) throw expired();
   const session = await sessions.findOne({ _id: token, expiresAt: { $gt: new Date() } });
   if (!session) throw expired();
@@ -182,6 +187,17 @@ async function authenticated(request, { workspaces, sessions }, path, query, bod
     }
     if (user.mustChangePassword && !(path === '/auth/me' && request.method === 'GET')) {
       throw new ApiError(403, 'Change your temporary password before opening the CRM.', 'PASSWORD_CHANGE_REQUIRED');
+    }
+
+    if (path === '/billing/email' && request.method === 'POST') {
+      const moduleKey = body.kind === 'quotation' ? 'quotations' : 'invoices';
+      const permissions = state.workspaceConfig[user.companyId]?.permissions[user.role];
+      if (user.role !== 'owner' && (!permissions?.clients?.view || !permissions?.[moduleKey]?.view || !permissions?.[moduleKey]?.create)) {
+        throw new ApiError(403, 'You do not have permission to email this document.');
+      }
+      const client = scopedClients(state, user).find((entry) => entry.id === body.clientId);
+      if (!client) throw new ApiError(404, 'Client not found.');
+      return { billingEmail: { ...body, client, workspaceName: state.companies[0].name } };
     }
 
     const resend = request.method === 'POST' && path.match(/^\/users\/([^/]+)\/resend-invitation$/);
@@ -276,6 +292,11 @@ async function authenticated(request, { workspaces, sessions }, path, query, bod
   if (path === '/company' && request.method === 'DELETE') {
     return sessionResponse(request, outcome.data);
   }
+  if (outcome.billingEmail) {
+    await rateLimit(request, limits, `billing-email:${session.companyId}:${session.userId}`, 20, 600);
+    const data = await sendBillingPdf(outcome.billingEmail);
+    return NextResponse.json({ data }, { headers: noStore });
+  }
   const data = outcome.invitation
     ? { ...outcome.data, invitationStatus: await sendStaffInvitation(request, outcome.invitation) }
     : outcome.data;
@@ -286,13 +307,15 @@ export async function crmRequest(request, { params }) {
   const path = '/' + (await params).path.join('/');
   const isPost = request.method === 'POST';
   const publicEnquiry = isPost && path === '/public/enquiries';
+  const billingEmail = isPost && path === '/billing/email';
   const headers = publicEnquiry ? enquiryHeaders(request) : noStore;
   try {
     if (path === '/demo/reset') throw new ApiError(404, 'This endpoint is available only in demo mode.');
     const publicAuth = isPost && ['/auth/register', '/auth/login', '/auth/logout'].includes(path);
     const token = sessionToken(request);
     if (!publicAuth && !publicEnquiry && !token) throw expired();
-    const body = await readBody(request, publicEnquiry);
+    if (billingEmail) assertRequestOrigin(request);
+    const body = billingEmail ? await readBillingEmail(request) : await readBody(request, publicEnquiry);
     const query = Object.fromEntries(request.nextUrl.searchParams);
     const collections = await crmCollections();
 
