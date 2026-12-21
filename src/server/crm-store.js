@@ -28,7 +28,7 @@ export async function runWorkspaceRequest(workspaces, workspace, run) {
   for (let attempt = 0; workspace && attempt < 8; attempt += 1) {
     const { _id, revision, state } = workspace;
     const previous = BSON.serialize(state);
-    const output = await run(state);
+    const output = await run(state, revision);
     if (!state.companies.length) {
       const deleted = await workspaces.deleteOne({ _id, revision });
       if (deleted.deletedCount) return output;

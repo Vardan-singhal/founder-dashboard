@@ -116,7 +116,9 @@ function DocumentEditor({ storageKey, kind }) {
       }
     }
     loadClients();
-    return () => { active = false; };
+    const onUpdate = () => { if (active) loadClients(); };
+    window.addEventListener('founderos:workspace-updated', onUpdate);
+    return () => { active = false; window.removeEventListener('founderos:workspace-updated', onUpdate); };
   }, [revision]);
 
   useEffect(() => {

@@ -6,12 +6,19 @@ export function useQuery(fetcher, deps = [], { enabled = true, keepPrevious = tr
   const seq = useRef(0); const fnRef = useRef(fetcher); fnRef.current = fetcher;
   const run = useCallback(async (silent = false) => {
     if (!enabled) { setState((s) => ({ ...s, loading: false })); return; }
-    const id = ++seq.current; setState((s) => ({ data: keepPrevious ? s.data : null, loading: !silent, error: null }));
-    try { const data = await fnRef.current(); if (id === seq.current) setState({ data, loading: false, error: null }); }
+    const id = ++seq.current;
+    setState((s) => ({ data: keepPrevious ? s.data : null, loading: !silent, error: null }));
+    try { const data = await fnRef.current(); if (id === seq.current) setState((previous) => ({ data: silent && JSON.stringify(previous.data) === JSON.stringify(data) ? previous.data : data, loading: false, error: null })); }
     catch (error) { if (id === seq.current) setState((s) => ({ data: s.data, loading: false, error })); }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [enabled, keepPrevious, ...deps]);
   useEffect(() => { run(); }, [run]);
+  useEffect(() => {
+    if (!enabled) return;
+    const refresh = () => run(true);
+    window.addEventListener('founderos:workspace-updated', refresh);
+    return () => window.removeEventListener('founderos:workspace-updated', refresh);
+  }, [enabled, run]);
   const setData = useCallback((updater) => setState((s) => ({ ...s, data: typeof updater === 'function' ? updater(s.data) : updater })), []);
   return { ...state, refetch: run, setData };
 }
@@ -22,7 +29,10 @@ export function useListQuery(fetcher, { pageSize = 20, sort = 'createdAt', order
   useEffect(() => { const t = setTimeout(() => setDebouncedQ(params.q), 300); return () => clearTimeout(t); }, [params.q]);
   const query = useQuery(() => fetcher({ ...params, q: debouncedQ }), [JSON.stringify({ ...params, q: debouncedQ })], { enabled });
   const [selected, setSelected] = useState([]);
-  useEffect(() => { setSelected([]); }, [query.data]);
+  useEffect(() => {
+    const visible = new Set(query.data?.items?.map((row) => row.id) || []);
+    setSelected((current) => current.filter((id) => visible.has(id)));
+  }, [query.data]);
   return {
     ...query, params, selected, setSelected,
     setQ: (q) => setParams((p) => ({ ...p, q, page: 1 })),

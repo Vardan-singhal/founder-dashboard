@@ -168,7 +168,70 @@ export function executeRoute(database, method, pathname, { user, query = {}, bod
   const m = match(method, pathname);
   if (!m) throw new ApiError(404, `No route for ${method} ${pathname}`);
   if (!m.public && !user) throw new ApiError(401, 'Session expired. Please sign in again.');
+  if (user?.role === 'owner' && /^\/tracking\/(consent|shift|pings)(?:\/|$)/.test(pathname)) {
+    throw new ApiError(403, 'Owners can view team locations without starting a personal shift.');
+  }
   if (simulate && method === 'GET' && !m.noFail && Math.random() < MOCK_ERROR_RATE) throw new ApiError(503, 'Temporary server error (simulated). Please retry.');
   const ctx = buildCtx(database, user, m.params, query, body, makeId);
-  return { result: m.handler(ctx), persistRequired: m.persistRequired };
+  const lastActivity = database.activities[0]?.id;
+  const lastNotification = database.notifications[0]?.id;
+  const result = m.handler(ctx);
+  if (user && database.companies.some((company) => company.id === user.companyId)) {
+    if (method !== 'GET' && database.activities[0]?.id === lastActivity) {
+      const entity = pathname.match(/^\/(clients|meetings|leads|projects|tasks|visits)\/([^/]+)(?:\/|$)/);
+      if (entity) {
+        const record = database[entity[1]].find((entry) => entry.id === entity[2] && entry.companyId === user.companyId);
+        if (record) {
+          const type = entity[1].slice(0, -1);
+          ctx.log(`${type}.updated`, type, record.id, record.name || record.title || record.purpose);
+        }
+      }
+    }
+    const additions = [];
+    for (const activity of database.activities) {
+      if (activity.id === lastActivity) break;
+      additions.push(activity);
+    }
+    const notified = new Set();
+    for (const notification of database.notifications) {
+      if (notification.id === lastNotification) break;
+      notified.add(notification.userId);
+    }
+    const summaries = new Map();
+    for (const activity of additions) {
+      if (activity.companyId !== user.companyId) continue;
+      const key = `${activity.entityType}:${activity.entityId}`;
+      if (!summaries.has(key)) summaries.set(key, activity);
+    }
+    for (const activity of summaries.values()) {
+      const recipients = new Set();
+      if (user.role !== 'owner') {
+        for (const member of database.users) {
+          if (member.companyId === user.companyId && member.role === 'owner' && member.status === 'active') recipients.add(member.id);
+        }
+      }
+      const collection = { user: 'users', lead: 'leads', client: 'clients', project: 'projects', task: 'tasks', meeting: 'meetings', visit: 'visits' }[activity.entityType];
+      const record = collection ? database[collection].find((entry) => entry.id === activity.entityId && entry.companyId === user.companyId) : null;
+      // Send ordinary record updates to their assigned person, without broadcasting to their team.
+      if (record && !activity.action.includes('deleted')) {
+        const assignee = record.assigneeId || record.employeeId || record.managerId || record.ownerUserId;
+        if (assignee) recipients.add(assignee);
+        if (activity.entityType === 'user') recipients.add(record.id);
+        if (activity.entityType === 'meeting') {
+          for (const id of [record.organizerId, ...record.attendeeIds]) recipients.add(id);
+        }
+      }
+      const action = activity.action.split('.').at(-1).replaceAll('_', ' ');
+      const link = activity.entityId && collection && record
+        ? collection === 'users' ? `/employees/${activity.entityId}`
+          : ['tasks', 'meetings'].includes(collection) ? `/${collection}?open=${activity.entityId}`
+            : `/${collection}/${activity.entityId}`
+        : '/activity';
+      ctx.notify([...recipients].filter((id) => !notified.has(id)), {
+        type: activity.entityType, title: `${activity.entityType === 'user' ? 'Staff account' : activity.entityType} ${action}`,
+        body: `${user.name}: ${activity.entityName || action}`, link,
+      });
+    }
+  }
+  return { result, persistRequired: m.persistRequired };
 }

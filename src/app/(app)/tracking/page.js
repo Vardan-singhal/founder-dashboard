@@ -19,9 +19,9 @@ function Tracking() {
   const { user, isEmployee, settings } = useAuth();
   const [tab, setTab] = useState(isEmployee ? 'me' : 'team');
   return <div>
-    <PageHeader title="Shift tracking" subtitle="Opt-in live location during a started shift. Tracking never runs outside a shift and only while the app is open." />
-    {!isEmployee && <Tabs className="mb-4" value={tab} onChange={setTab} tabs={[{ key: 'team', label: 'Team live view', icon: Radar }, { key: 'me', label: 'My shift', icon: Smartphone }]} />}
-    {tab === 'me' ? <MyShift /> : <TeamView />}
+    <PageHeader title={user.role === 'owner' ? 'Team locations' : 'Shift tracking'} subtitle="Opt-in live location during a started shift. Tracking never runs outside a shift and only while the app is open." />
+    {user.role === 'manager' && <Tabs className="mb-4" value={tab} onChange={setTab} tabs={[{ key: 'team', label: 'Team live view', icon: Radar }, { key: 'me', label: 'My shift', icon: Smartphone }]} />}
+    {user.role !== 'owner' && tab === 'me' ? <MyShift /> : <TeamView />}
     <p className="mt-6 text-xs text-slate-500">Interval: every {settings?.trackingIntervalMin || 5} min · Retention: {settings?.retentionDays || 60} days · Visit radius: {settings?.visitRadiusM || 150} m{user.role === 'owner' && <> · <Link href="/settings?tab=automation" className="text-indigo-600 hover:underline">Change settings</Link></>}</p>
   </div>;
 }

@@ -116,6 +116,13 @@ route('GET', '/tracking/history', ({ db, user, config, query, assert }) => { ass
 
 // ---------- Notifications & activity ----------
 route('GET', '/notifications', ({ db, user, query }) => { let list = db.notifications.filter((n) => n.userId === user.id); if (query.unread === 'true') list = list.filter((n) => !n.read); const res = paginate(list, query, { searchKeys: ['title', 'body'] }); return { ...res, unreadCount: db.notifications.filter((n) => n.userId === user.id && !n.read).length }; }, { noFail: true });
+route('GET', '/sync', ({ db, user }) => {
+  const snapshot = JSON.stringify(db);
+  let revision = 0;
+  for (let index = 0; index < snapshot.length; index++) revision = Math.imul(31, revision) + snapshot.charCodeAt(index) | 0;
+  const unread = db.notifications.filter((n) => n.userId === user.id && !n.read);
+  return { revision, items: unread.slice(0, 100), unreadCount: unread.length };
+}, { noFail: true });
 route('POST', '/notifications/read', ({ db, user, body }) => { db.notifications.forEach((n) => { if (n.userId === user.id && body.ids.includes(n.id)) n.read = true; }); return { ok: true }; }, { noFail: true });
 route('POST', '/notifications/read-all', ({ db, user }) => { db.notifications.forEach((n) => { if (n.userId === user.id) n.read = true; }); return { ok: true }; }, { noFail: true });
 route('GET', '/activity', ({ db, user, query, assert }) => { let list = coll(db, user, 'activities'); if (query.entityType && query.entityId) list = list.filter((a) => a.entityType === query.entityType && a.entityId === query.entityId); else { assert('activity', 'view'); const t = teamIds(db, user); if (t) list = list.filter((a) => t.includes(a.actorId)); } list = applyFilters(list, query, ['actorId', 'entityType', 'action']); if (query.from || query.to) list = list.filter((a) => inRange(a.at, query.from, query.to)); return paginate(list, query, { searchKeys: ['entityName', 'action', 'actorName'], defaultSort: 'at' }); });

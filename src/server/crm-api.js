@@ -166,7 +166,7 @@ async function authenticated(request, { workspaces, sessions, limits }, path, qu
   const session = await sessions.findOne({ _id: token, expiresAt: { $gt: new Date() } });
   if (!session) throw expired();
   const workspace = await workspaces.findOne({ _id: session.companyId });
-  const outcome = await runWorkspaceRequest(workspaces, workspace, async (state) => {
+  const outcome = await runWorkspaceRequest(workspaces, workspace, async (state, revision) => {
     const user = state.users.find((member) => member.id === session.userId && member.status === 'active');
     const current = user && state.passwords[user.id];
     if (!current || digest(current) !== session.credential) throw expired();
@@ -187,6 +187,13 @@ async function authenticated(request, { workspaces, sessions, limits }, path, qu
     }
     if (user.mustChangePassword && !(path === '/auth/me' && request.method === 'GET')) {
       throw new ApiError(403, 'Change your temporary password before opening the CRM.', 'PASSWORD_CHANGE_REQUIRED');
+    }
+    if (user.role === 'owner' && /^\/tracking\/(consent|shift|pings)(?:\/|$)/.test(path)) {
+      throw new ApiError(403, 'Owners can view team locations without starting a personal shift.');
+    }
+    if (path === '/sync' && request.method === 'GET') {
+      const unread = state.notifications.filter((notification) => notification.userId === user.id && !notification.read);
+      return { data: { revision, items: unread.slice(0, 100), unreadCount: unread.length } };
     }
 
     if (path === '/billing/email' && request.method === 'POST') {

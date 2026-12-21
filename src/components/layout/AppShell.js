@@ -63,7 +63,7 @@ function DockContent({ collapsed, setCollapsed, onNavigate, mobile = false }) {
   const pathname = usePathname();
   const { can, company, directory, user, switchUser } = useAuth();
   const { theme, toggle } = useTheme();
-  const items = NAV.filter((n) => can(n.module, 'view'));
+  const items = NAV.filter((n) => can(n.module, 'view')).map((n) => user?.role === 'owner' && n.module === 'tracking' ? { ...n, label: 'Team locations' } : n);
   const main = items.filter((n) => !n.group);
   const admin = items.filter((n) => n.group);
   const labels = !collapsed || mobile;

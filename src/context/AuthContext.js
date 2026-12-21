@@ -14,9 +14,23 @@ export function AuthProvider({ children }) {
         return me.user;
       }
       const [permissions, settings, directory] = await Promise.all([settingsService.permissions(), settingsService.get(), usersService.directory()]);
-      setState({ loading: false, user: me.user, company: me.company, permissions, settings, directory });
+      const next = { loading: false, user: me.user, company: me.company, permissions, settings, directory };
+      setState((previous) => {
+        for (const key of ['user', 'company', 'permissions', 'settings', 'directory']) {
+          if (JSON.stringify(previous[key]) === JSON.stringify(next[key])) next[key] = previous[key];
+        }
+        return previous.loading === next.loading && Object.keys(next).every((key) => previous[key] === next[key]) ? previous : next;
+      });
       return me.user;
-    } catch (e) { if (e.status === 401 || e.status === 403) setToken(null); setState((s) => ({ ...s, loading: false, user: null })); if (reportError === true) throw e; }
+    } catch (e) {
+      if (e.status === 401 || e.status === 403) {
+        setToken(null);
+        setState((s) => ({ ...s, loading: false, user: null }));
+      } else {
+        setState((s) => ({ ...s, loading: false }));
+      }
+      if (reportError === true) throw e;
+    }
   }, []);
   useEffect(() => { load(); const onUnauth = () => { setToken(null); setState((s) => ({ ...s, user: null, loading: false })); }; window.addEventListener('founderos:unauthorized', onUnauth); return () => window.removeEventListener('founderos:unauthorized', onUnauth); }, [load]);
   const value = useMemo(() => ({

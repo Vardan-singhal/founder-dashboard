@@ -58,6 +58,17 @@
 
 .dark {
   color-scheme: dark;
+  --page: #1B2040;
+  --heading: #FFFFFF;
+  --text: #F1EEFA;
+  --muted: #C5C1DC;
+  --lavender: #403963;
+  --blue-light: #39466A;
+  --indigo: #E5DDFB;
+  --success: #7ED5AE;
+  --warning: #F4C576;
+  --danger: #FFAAAA;
+  --info: #AEC8FF;
   --primary: #F6B79E;
   --primary-hover: #FBD3C0;
   --on-primary: #2B1F3A;
@@ -83,7 +94,7 @@
   --slate-50: #2A2450;
   --slate-100: rgba(255, 255, 255, 0.09);
   --slate-200: rgba(255, 255, 255, 0.16);
-  --slate-300: rgba(255, 255, 255, 0.24);
+  --slate-300: #C5C1DC;
   --slate-400: #B5B0D0;
   --slate-500: #B5B0D0;
   --slate-600: #F1EEFA;
@@ -310,7 +321,14 @@ select.fo-input { padding-right: 34px; }
 .fo-dock-item:hover { color: var(--heading); background: var(--hover); }
 .dark .fo-dock-item:hover { color: var(--slate-600); }
 .fo-dock-item.is-active { color: var(--indigo); background: #FFFFFF; box-shadow: 0 5px 16px rgba(80, 70, 140, .16); }
-.dark .fo-dock-item.is-active { color: var(--on-primary); background: rgba(255, 255, 255, .13); }
+.dark .fo-dock-item.is-active { color: var(--heading); background: rgba(255, 255, 255, .13); }
+.dark select option { color: var(--text); background-color: var(--solid-strong); }
+.dark .bg-indigo-50, .dark .bg-indigo-100, .dark .bg-blue-50, .dark .bg-blue-100, .dark .bg-violet-50, .dark .bg-violet-100 {
+  background-color: var(--hover);
+}
+.dark .bg-indigo-50\/50, .dark .bg-indigo-50\/60, .dark .bg-blue-50\/50 {
+  background-color: var(--hover);
+}
 .fo-dock-collapsed .fo-dock-item { justify-content: center; padding: 0; }
 .fo-dock-tooltip { pointer-events: none; position: absolute; left: calc(100% + 14px); top: 50%; transform: translateY(-50%) translateX(-4px); border-radius: 999px; padding: 7px 12px; color: var(--on-tooltip); background: var(--tooltip); font-size: 12px; font-weight: 600; white-space: nowrap; opacity: 0; transition: opacity 150ms ease, transform 150ms ease; box-shadow: var(--shadow); }
 .fo-dock-item:hover .fo-dock-tooltip, .fo-dock-item:focus-visible .fo-dock-tooltip { opacity: 1; transform: translateY(-50%) translateX(0); }
