@@ -9,8 +9,13 @@ export function AuthProvider({ children }) {
     if (!USE_COOKIE_SESSION && !getToken()) { setState((s) => ({ ...s, loading: false, user: null })); return; }
     try {
       const me = await authService.me();
+      if (me.user.mustChangePassword) {
+        setState({ loading: false, user: me.user, company: me.company, permissions: null, settings: null, directory: [] });
+        return me.user;
+      }
       const [permissions, settings, directory] = await Promise.all([settingsService.permissions(), settingsService.get(), usersService.directory()]);
       setState({ loading: false, user: me.user, company: me.company, permissions, settings, directory });
+      return me.user;
     } catch (e) { if (e.status === 401 || e.status === 403) setToken(null); setState((s) => ({ ...s, loading: false, user: null })); if (reportError === true) throw e; }
   }, []);
   useEffect(() => { load(); const onUnauth = () => { setToken(null); setState((s) => ({ ...s, user: null, loading: false })); }; window.addEventListener('founderos:unauthorized', onUnauth); return () => window.removeEventListener('founderos:unauthorized', onUnauth); }, [load]);
@@ -18,7 +23,7 @@ export function AuthProvider({ children }) {
     ...state,
     isOwner: state.user?.role === 'owner', isManager: state.user?.role === 'manager', isEmployee: state.user?.role === 'employee',
     can: (module, action = 'view') => { const u = state.user; if (!u) return false; if (u.role === 'owner') return true; return !!state.permissions?.[u.role]?.[module]?.[action]; },
-    login: async (email, password) => { await authService.login(email, password); await load(true); },
+    login: async (email, password) => { await authService.login(email, password); return load(true); },
     register: async (data) => { await authService.register(data); await load(true); },
     logout: async () => { await authService.logout(); setState((s) => ({ ...s, user: null, company: null })); },
     switchUser: async (id) => { authService.switchUser(id); setState((s) => ({ ...s, loading: true })); await load(); },

@@ -94,6 +94,7 @@ Ping: `id, companyId, userId, shiftId, lat, lng, accuracy, at`. Pings are accept
 | GET | /users | Scoped list. Filters `role, status, reportingManagerId, q`. |
 | GET | /users/directory | Lightweight list of all company users `{ id, name, role, reportingManagerId, status, avatarColor, designation, email, phone }` (used for names everywhere). |
 | POST | /users | `{ name, email, phone?, role (manager|employee), designation?, reportingManagerId?, password? }`. Owner may create managers/employees; manager only employees (auto reportingManagerId = manager). Notifies the new user. |
+| POST | /users/:id/resend-invitation | Live API only. Replace and email a pending staff member's temporary password. Returns `{ id, invitationStatus }`. |
 | GET | /users/:id | User + `manager, reports[], leads[], tasks[], visits[], performance` |
 | GET | /users/:id/performance?from&to | `{ tasksTotal, tasksDone, tasksOnTime, tasksDelayed, leadsTotal, leadsWon, leadsLost, conversionRate, visitsPlanned, visitsCompleted, visitsMissed, avgTimeOnSiteMin }` |
 | PATCH | /users/:id | `{ name?, phone?, designation?, reportingManagerId?, email?, role? (owner only) }` |
@@ -103,6 +104,8 @@ Ping: `id, companyId, userId, shiftId, lat, lng, accuracy, at`. Pings are accept
 | POST | /users/bulk-delete | `{ ids[] }` → `{ deleted }`. Validate the entire selection before deletion. |
 
 Employee deletion requires the Employees Delete permission. Owners may delete staff accounts. Managers with that permission may delete only their direct-report employees. Protect the owner and the current actor's account. Preserve business records and move open assignments to a remaining manager or the owner. End access to personal tracking and notifications for the removed account.
+
+In the live API, new staff receive a 24-hour temporary password and a sign-in link by email. Creation also returns `invitationStatus` as `accepted` or `failed`, independent of whether the account was saved. A first-login session can call `/auth/me`, change the temporary password, or sign out. Changing the temporary password returns `{ ok: true, signInRequired: true }` and ends the first-login session.
 
 ### Leads
 | Method | Path | Notes |

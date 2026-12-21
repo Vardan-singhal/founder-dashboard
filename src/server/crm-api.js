@@ -7,6 +7,10 @@ import {
   crmId, crmOrigin, digest, emailAddress, hashPassword, issueSession, rateLimit,
   sessionResponse, sessionToken, verifyPassword,
 } from './crm-auth';
+import {
+  invitationCooldown, requireStaffPasswordChange, sendStaffInvitation,
+  temporaryPasswordExpired, temporaryStaffPassword,
+} from './staff-invitation';
 
 const noStore = { 'Cache-Control': 'no-store' };
 const maxRequestBytes = 3 * 1024 * 1024;
@@ -136,7 +140,20 @@ async function login(request, { workspaces, sessions, limits }, body, token) {
   const password = user && workspace.state.passwords[user.id];
   if (!await verifyPassword(body.password, password) || !user) throw unauthorized();
   if (user.status !== 'active') throw new ApiError(403, 'Your account is deactivated. Contact your owner.');
+  if (temporaryPasswordExpired(user)) {
+    throw new ApiError(403, 'Your temporary password has expired. Ask your workspace owner to resend the invitation.', 'TEMPORARY_PASSWORD_EXPIRED');
+  }
   return issueSession(request, sessions, user, password, { user, company: workspace.state.companies[0] }, token);
+}
+
+function canInvite(state, actor, role, reportTo = actor.id) {
+  return actor.role === 'owner' || (actor.role === 'manager' && role === 'employee' &&
+    reportTo === actor.id && state.workspaceConfig[actor.companyId]?.permissions.manager?.employees?.create);
+}
+
+function invitationDetails(state, member, credential) {
+  requireStaffPasswordChange(member, credential);
+  return { member, workspace: state.companies[0].name, credential };
 }
 
 async function authenticated(request, { workspaces, sessions }, path, query, body, token) {
@@ -144,16 +161,44 @@ async function authenticated(request, { workspaces, sessions }, path, query, bod
   const session = await sessions.findOne({ _id: token, expiresAt: { $gt: new Date() } });
   if (!session) throw expired();
   const workspace = await workspaces.findOne({ _id: session.companyId });
-  let newCredential;
-  const result = await runWorkspaceRequest(workspaces, workspace, async (state) => {
+  const outcome = await runWorkspaceRequest(workspaces, workspace, async (state) => {
     const user = state.users.find((member) => member.id === session.userId && member.status === 'active');
     const current = user && state.passwords[user.id];
     if (!current || digest(current) !== session.credential) throw expired();
+    if (temporaryPasswordExpired(user)) {
+      throw new ApiError(401, 'Your temporary password has expired. Ask your workspace owner to resend the invitation.', 'TEMPORARY_PASSWORD_EXPIRED');
+    }
     if (path === '/auth/change-password' && request.method === 'POST') {
       if (!await verifyPassword(body.currentPassword, current)) throw new ApiError(422, 'Current password is incorrect.');
+      if (body.newPassword === body.currentPassword) throw new ApiError(422, 'Choose a password different from your current password.');
       state.passwords[user.id] = await hashPassword(body.newPassword);
-      newCredential = state.passwords[user.id];
-      return { user };
+      if (user.mustChangePassword) {
+        delete user.mustChangePassword;
+        delete user.temporaryPasswordIssuedAt;
+        delete user.temporaryPasswordExpiresAt;
+        return { signInRequired: true };
+      }
+      return { user, newCredential: state.passwords[user.id] };
+    }
+    if (user.mustChangePassword && !(path === '/auth/me' && request.method === 'GET')) {
+      throw new ApiError(403, 'Change your temporary password before opening the CRM.', 'PASSWORD_CHANGE_REQUIRED');
+    }
+
+    const resend = request.method === 'POST' && path.match(/^\/users\/([^/]+)\/resend-invitation$/);
+    if (resend) {
+      const member = state.users.find((entry) => entry.id === resend[1]);
+      if (!member || !canInvite(state, user, member.role, member.reportingManagerId)) {
+        throw new ApiError(404, 'Staff account not found.');
+      }
+      if (!member.mustChangePassword || member.status !== 'active') {
+        throw new ApiError(422, 'Only active staff who still need to change their first password can receive another invitation.');
+      }
+      if (Date.now() - Date.parse(member.temporaryPasswordIssuedAt) < invitationCooldown) {
+        throw new ApiError(429, 'Wait one minute before resending the invitation.');
+      }
+      const credential = await temporaryStaffPassword();
+      state.passwords[member.id] = credential.hash;
+      return { data: { id: member.id }, invitation: invitationDetails(state, member, credential) };
     }
 
     validateLinks(state, user, path, body);
@@ -169,6 +214,8 @@ async function authenticated(request, { workspaces, sessions }, path, query, bod
     const createsUser = path === '/users' && request.method === 'POST';
     const updatesUser = /^\/users\/[^/]+$/.test(path) && request.method === 'PATCH';
     let input = body;
+    let credential;
+    let pendingMember;
     if (createsUser || updatesUser) {
       input = { ...body };
       if (createsUser && (typeof body.name !== 'string' || !body.name.trim() || !['employee', 'manager'].includes(body.role))) {
@@ -180,29 +227,59 @@ async function authenticated(request, { workspaces, sessions }, path, query, bod
       }
       if (body.role !== undefined && !['employee', 'manager'].includes(body.role)) throw new ApiError(422, 'Select a valid staff role.');
       if (createsUser) {
-        if (user.role !== 'owner' && (user.role !== 'manager' || body.role !== 'employee' ||
-            !state.workspaceConfig[user.companyId]?.permissions.manager?.employees?.create)) {
+        if (!canInvite(state, user, body.role)) {
           throw new ApiError(403, 'You cannot create this staff account.');
         }
-        input.password = await hashPassword(body.password);
-      } else if (hasOwn(body, 'password')) {
-        if (user.role !== 'owner') throw new ApiError(403, 'Only the owner can reset a staff password.');
+        credential = await temporaryStaffPassword(body.password);
+        input.password = credential.hash;
+      } else {
         const id = path.split('/').at(-1);
-        if (!state.users.some((member) => member.id === id && member.role !== 'owner')) {
+        const member = state.users.find((entry) => entry.id === id && entry.role !== 'owner');
+        if (hasOwn(body, 'password') && user.role !== 'owner') {
+          throw new ApiError(403, 'Only the owner can reset a staff password.');
+        }
+        if (hasOwn(body, 'password') && !member) {
           throw new ApiError(404, 'Staff account not found.');
         }
-        state.passwords[id] = await hashPassword(body.password);
+        if (member?.mustChangePassword && (hasOwn(body, 'password') || (input.email && input.email !== member.email))) {
+          if (!canInvite(state, user, member.role, member.reportingManagerId)) {
+            throw new ApiError(403, 'You cannot replace this staff invitation.');
+          }
+          pendingMember = member;
+          credential = await temporaryStaffPassword(body.password);
+          state.passwords[id] = credential.hash;
+        } else if (hasOwn(body, 'password')) {
+          state.passwords[id] = await hashPassword(body.password);
+        }
         delete input.password;
       }
     }
-    return runRoute(state, request, path, { user, body: input, query });
+    const data = runRoute(state, request, path, { user, body: input, query });
+    if (createsUser) {
+      const member = state.users.find((entry) => entry.id === data.id);
+      const invitation = invitationDetails(state, member, credential);
+      return { data: { ...data, mustChangePassword: true }, invitation };
+    }
+    if (pendingMember) {
+      return { data, invitation: invitationDetails(state, pendingMember, credential) };
+    }
+    return { data };
   });
 
-  if (newCredential) return issueSession(request, sessions, result.user, newCredential, { ok: true }, token);
-  if (path === '/company' && request.method === 'DELETE') {
-    return sessionResponse(request, result);
+  if (outcome.signInRequired) {
+    await sessions.deleteMany({ companyId: session.companyId, userId: session.userId, credential: session.credential }).catch((error) => {
+      console.warn('Expired staff sessions could not be removed', { code: error.code || error.name });
+    });
+    return sessionResponse(request, { ok: true, signInRequired: true });
   }
-  return NextResponse.json({ data: result }, { headers: noStore });
+  if (outcome.newCredential) return issueSession(request, sessions, outcome.user, outcome.newCredential, { ok: true }, token);
+  if (path === '/company' && request.method === 'DELETE') {
+    return sessionResponse(request, outcome.data);
+  }
+  const data = outcome.invitation
+    ? { ...outcome.data, invitationStatus: await sendStaffInvitation(request, outcome.invitation) }
+    : outcome.data;
+  return NextResponse.json({ data }, { headers: noStore });
 }
 
 export async function crmRequest(request, { params }) {

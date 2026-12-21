@@ -24,12 +24,20 @@ export default function LoginPage() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
-  useEffect(() => { if (!loading && user) router.replace('/dashboard'); }, [user, loading, router]);
+  useEffect(() => { if (!loading && user) router.replace(user.mustChangePassword ? '/reset-password' : '/dashboard'); }, [user, loading, router]);
   const submit = async (e, creds) => {
     e?.preventDefault();
     const c = creds || form;
     setBusy(true); setError('');
-    try { await login(c.email, c.password); toast.success('Welcome back'); router.replace('/dashboard'); }
+    try {
+      const account = await login(c.email, c.password);
+      if (account?.mustChangePassword) {
+        router.replace('/reset-password');
+      } else {
+        toast.success('Welcome back');
+        router.replace('/dashboard');
+      }
+    }
     catch (err) { setError(err.message); }
     finally { setBusy(false); }
   };

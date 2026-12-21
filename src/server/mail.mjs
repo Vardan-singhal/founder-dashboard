@@ -32,7 +32,7 @@ export async function verifySmtp() {
   await transport.verify();
 }
 
-export async function sendMail({ to, subject, text, pdf }) {
+export async function sendMail({ to, subject, text, html, pdf }) {
   const recipient = typeof to === 'string' ? to.trim() : '';
   if (!emailPattern.test(recipient)) {
     throw new Error('Enter one valid recipient email address.');
@@ -52,7 +52,7 @@ export async function sendMail({ to, subject, text, pdf }) {
   }
 
   const { transport, from } = smtpTransport();
-  const result = await transport.sendMail({ from, to: { address: recipient }, subject, text, attachments });
+  const result = await transport.sendMail({ from, to: { address: recipient }, subject, text, html, attachments });
   if (!result.accepted.length) {
     throw new Error('The SMTP server did not accept the recipient.');
   }

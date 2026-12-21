@@ -16,8 +16,30 @@ export function UserFormModal({ open, onClose, user: edit, onSaved }) {
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
   const managers = directory.filter((u) => u.role === 'manager' && u.status === 'active');
   const canSetPassword = !edit || (USE_COOKIE_SESSION && isOwner && edit.role !== 'owner');
-  const invalidPassword = USE_COOKIE_SESSION && (!edit || f.password) && f.password.length < 12;
-  return <Modal open={open} onClose={onClose} title={edit ? 'Edit user' : 'Add user'} footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button loading={busy} disabled={!f.name.trim() || !f.email.trim() || invalidPassword} onClick={async () => { setBusy(true); try { const payload = { ...f, email: f.email.trim(), reportingManagerId: f.reportingManagerId || null }; if (!payload.password) delete payload.password; if (edit && !isOwner) delete payload.role; edit ? await usersService.update(edit.id, payload) : await usersService.create(payload); toast.success(edit ? 'User updated' : `User created${!USE_COOKIE_SESSION && !f.password ? ' (default password: password123)' : ''}`); onSaved?.(); onClose(); } catch (e) { toast.error(e); } finally { setBusy(false); } }}>{edit ? 'Save' : 'Create user'}</Button></>}>
+  const invalidPassword = USE_COOKIE_SESSION && f.password && f.password.length < 12;
+  async function saveUser() {
+    setBusy(true);
+    try {
+      const payload = { ...f, email: f.email.trim(), reportingManagerId: f.reportingManagerId || null };
+      if (!payload.password) delete payload.password;
+      if (edit && !isOwner) delete payload.role;
+      const result = edit ? await usersService.update(edit.id, payload) : await usersService.create(payload);
+      if (result.invitationStatus === 'failed') {
+        toast.error('The account was saved, but the welcome email failed. Use Resend invitation on the employee profile.');
+      } else if (result.invitationStatus === 'accepted') {
+        toast.success('Welcome email sent with temporary sign-in details.');
+      } else {
+        toast.success(edit ? 'User updated' : `User created${!USE_COOKIE_SESSION && !f.password ? ' (default password: password123)' : ''}`);
+      }
+      onSaved?.();
+      onClose();
+    } catch (error) {
+      toast.error(error);
+    } finally {
+      setBusy(false);
+    }
+  }
+  return <Modal open={open} onClose={onClose} title={edit ? 'Edit user' : 'Add user'} footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button loading={busy} disabled={!f.name.trim() || !f.email.trim() || invalidPassword} onClick={saveUser}>{edit ? 'Save' : USE_COOKIE_SESSION ? 'Create user and send email' : 'Create user'}</Button></>}>
     <div className="grid gap-4 sm:grid-cols-2">
       <Field label="Full name" required><Input value={f.name} onChange={set('name')} /></Field>
       <Field label="Email" required><Input type="email" value={f.email} onChange={set('email')} /></Field>
@@ -25,7 +47,7 @@ export function UserFormModal({ open, onClose, user: edit, onSaved }) {
       <Field label="Designation"><Input value={f.designation} onChange={set('designation')} placeholder="e.g. Sales Executive" /></Field>
       <Field label="Role" hint={isOwner ? 'Owner can create managers and employees' : 'Managers can only create employees'}><Select value={f.role} onChange={set('role')} options={ROLES.filter((r) => r.value !== 'owner' && (isOwner || r.value === 'employee'))} disabled={!!edit && !isOwner} /></Field>
       {f.role === 'employee' && <Field label="Reporting manager"><Select value={f.reportingManagerId} onChange={set('reportingManagerId')} placeholder="None" options={managers.map((m) => ({ value: m.id, label: m.name }))} disabled={!isOwner} /></Field>}
-      {canSetPassword && <Field label={edit ? 'New password' : 'Temporary password'} hint={USE_COOKIE_SESSION ? (edit ? 'Leave blank to keep the current password. Use at least 12 characters to reset it.' : 'Use at least 12 characters.') : 'Leave blank for password123'} required={USE_COOKIE_SESSION && !edit} className="sm:col-span-2"><Input type="password" autoComplete="new-password" value={f.password} onChange={set('password')} /></Field>}
+      {canSetPassword && <Field label={edit ? 'New password' : 'Temporary password'} hint={USE_COOKIE_SESSION ? (edit ? 'Leave blank to keep the current password. Use at least 12 characters to reset it.' : 'Leave blank to generate one. The welcome email includes the temporary password.') : 'Leave blank for password123'} className="sm:col-span-2"><Input type="password" autoComplete="new-password" value={f.password} onChange={set('password')} /></Field>}
     </div>
   </Modal>;
 }

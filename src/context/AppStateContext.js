@@ -7,14 +7,15 @@ import { useToast } from './ToastContext';
 const Ctx = createContext(null);
 
 export function AppStateProvider({ children }) {
-  const { user, settings } = useAuth(); const toast = useToast();
+  const { user: account, settings } = useAuth(); const toast = useToast();
+  const user = account?.mustChangePassword ? null : account;
   // ---- notifications ----
   const [notif, setNotif] = useState({ items: [], unreadCount: 0 });
   const refreshNotifications = useCallback(async () => { if (!user) return; try { const r = await notificationsService.unread(); setNotif({ items: r.items, unreadCount: r.unreadCount }); } catch { /* silent */ } }, [user]);
   useEffect(() => { refreshNotifications(); const id = setInterval(refreshNotifications, 30000); const onFocus = () => refreshNotifications(); window.addEventListener('focus', onFocus); return () => { clearInterval(id); window.removeEventListener('focus', onFocus); }; }, [refreshNotifications]);
   // ---- offline queue ----
   const [online, setOnline] = useState(true); const [pending, setPending] = useState(0);
-  const sync = useCallback(async () => { if (!queueCount()) return; const r = await flushQueue(); setPending(r.pending); if (r.synced) toast.success(`${r.synced} queued field action${r.synced > 1 ? 's' : ''} synced`); if (r.failed) toast.error(`${r.failed} queued action${r.failed > 1 ? 's' : ''} were rejected by the server`); window.dispatchEvent(new CustomEvent('founderos:synced')); }, [toast]);
+  const sync = useCallback(async () => { if (!user || !queueCount()) return; const r = await flushQueue(); setPending(r.pending); if (r.synced) toast.success(`${r.synced} queued field action${r.synced > 1 ? 's' : ''} synced`); if (r.failed) toast.error(`${r.failed} queued action${r.failed > 1 ? 's' : ''} were rejected by the server`); window.dispatchEvent(new CustomEvent('founderos:synced')); }, [toast, user]);
   useEffect(() => {
     setOnline(navigator.onLine); setPending(queueCount());
     const up = () => { setOnline(true); toast.info('Back online. Syncing queued actions…'); sync(); }; const down = () => { setOnline(false); toast.info('You are offline. Check-ins will be queued on this device.'); };
@@ -33,9 +34,9 @@ export function AppStateProvider({ children }) {
   }), []);
   useEffect(() => {
     clearInterval(timer.current);
-    if (shift?.status === 'active') { recordPing(); timer.current = setInterval(recordPing, Math.max(1, settings?.trackingIntervalMin || 5) * 60000); }
+    if (user && shift?.userId === user.id && shift.status === 'active') { recordPing(); timer.current = setInterval(recordPing, Math.max(1, settings?.trackingIntervalMin || 5) * 60000); }
     return () => clearInterval(timer.current);
-  }, [shift, settings?.trackingIntervalMin, recordPing]);
+  }, [user, shift, settings?.trackingIntervalMin, recordPing]);
   const startShift = useCallback(async () => { const s = await locationsService.startShift(); setShift(s); return s; }, []);
   const endShift = useCallback(async () => { const s = await locationsService.endShift(); setShift(null); setLastPing(null); return s; }, []);
 

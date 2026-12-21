@@ -6,6 +6,7 @@ export const usersService = {
   performance: (id, params) => api.get(`/users/${id}/performance`, params),
   create: (data) => api.post('/users', data),
   update: (id, data) => api.patch(`/users/${id}`, data),
+  resendInvitation: (id) => api.post(`/users/${id}/resend-invitation`, {}),
   setStatus: (id, status) => api.post(`/users/${id}/status`, { status }),
   bulkStatus: (ids, status) => api.post('/users/bulk-status', { ids, status }),
   remove: (id) => api.delete(`/users/${id}`),
