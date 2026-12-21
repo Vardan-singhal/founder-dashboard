@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { ArrowRight, Globe, MapPin, Users } from 'lucide-react';
-import { APP_NAME } from '@/lib/config';
+import { APP_NAME, USE_MOCK_DATA } from '@/lib/config';
 
 export default function AuthLayout({ children }) {
   return (
@@ -27,7 +27,7 @@ export default function AuthLayout({ children }) {
           </div>
           <div className="relative flex items-center justify-between text-xs text-white/55">
             <span>Built for small and medium service teams</span>
-            <Link href="/login" className="inline-flex items-center gap-1.5 font-semibold text-white hover:text-[#FBD3C0]">Explore the demo <ArrowRight className="h-3.5 w-3.5" /></Link>
+            {USE_MOCK_DATA && <Link href="/login" className="inline-flex items-center gap-1.5 font-semibold text-white hover:text-[#FBD3C0]">Explore the demo <ArrowRight className="h-3.5 w-3.5" /></Link>}
           </div>
         </aside>
         <main className="flex items-center justify-center px-5 py-10 sm:px-10 xl:px-16">
