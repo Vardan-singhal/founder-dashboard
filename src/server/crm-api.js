@@ -1,0 +1,262 @@
+import { NextResponse } from 'next/server';
+import { emptyWorkspace } from '@/mock/seed';
+import { ApiError, executeRoute } from '@/mock';
+import { inTeam, scopedClients, scopedLeads, scopedMeetings, scopedProjects, scopedTasks, scopedVisits } from '@/mock/handlers.core';
+import { crmCollections, runWorkspaceRequest } from './crm-store';
+import {
+  crmId, crmOrigin, digest, emailAddress, hashPassword, issueSession, rateLimit,
+  sessionResponse, sessionToken, verifyPassword,
+} from './crm-auth';
+
+const noStore = { 'Cache-Control': 'no-store' };
+const maxRequestBytes = 3 * 1024 * 1024;
+const unauthorized = () => new ApiError(401, 'Invalid email or password.');
+const expired = () => new ApiError(401, 'Session expired. Please sign in again.');
+const hasOwn = (object, key) => Object.prototype.hasOwnProperty.call(object, key);
+const activityScopes = {
+  lead: scopedLeads, client: scopedClients, project: scopedProjects,
+  task: scopedTasks, meeting: scopedMeetings, visit: scopedVisits,
+};
+
+function enquiryHeaders(request) {
+  const origin = request.headers.get('origin');
+  return origin ? {
+    ...noStore,
+    'Access-Control-Allow-Origin': origin,
+    'Access-Control-Allow-Methods': 'POST, OPTIONS',
+    'Access-Control-Allow-Headers': 'Content-Type, X-Website-Key',
+    Vary: 'Origin',
+  } : noStore;
+}
+
+export async function crmOptions(request, { params }) {
+  const path = '/' + (await params).path.join('/');
+  return new Response(null, path === '/public/enquiries'
+    ? { status: 204, headers: enquiryHeaders(request) }
+    : { status: 405, headers: noStore });
+}
+
+function safeJson(value, depth = 0) {
+  if (!value || typeof value !== 'object') return;
+  if (depth > 24) throw new ApiError(422, 'The request contains deeply nested data.');
+  for (const [key, child] of Object.entries(value)) {
+    if (['__proto__', 'prototype', 'constructor'].includes(key) || key.startsWith('$') || key.includes('\0')) {
+      throw new ApiError(422, 'The request contains an invalid field.');
+    }
+    safeJson(child, depth + 1);
+  }
+}
+
+async function readBody(request, publicEnquiry) {
+  if (request.method === 'GET') return {};
+  const origin = request.headers.get('origin');
+  if (!publicEnquiry && origin && origin !== crmOrigin(request)) {
+    throw new ApiError(403, 'This request must come from the CRM website.');
+  }
+  if (Number(request.headers.get('content-length')) > maxRequestBytes) {
+    throw new ApiError(413, 'The request or attachment is too large.');
+  }
+  const raw = await request.text();
+  if (!raw) return {};
+  if (Buffer.byteLength(raw) > maxRequestBytes) throw new ApiError(413, 'The request or attachment is too large.');
+  if (!request.headers.get('content-type')?.toLowerCase().startsWith('application/json')) {
+    throw new ApiError(415, 'Send the request as JSON.');
+  }
+  let body;
+  try {
+    body = JSON.parse(raw);
+  } catch {
+    throw new ApiError(400, 'The request body is not valid JSON.');
+  }
+  if (!body || Array.isArray(body) || typeof body !== 'object') throw new ApiError(422, 'Send a JSON object.');
+  safeJson(body);
+  return body;
+}
+
+function validateLinks(state, user, path, body) {
+  if (/^\/(projects|tasks|meetings|visits|clients|leads)(?:\/|$)/.test(path)) {
+    for (const id of [body.assigneeId, body.employeeId, body.managerId, body.ownerUserId, ...teamList(body.memberIds), ...teamList(body.attendeeIds)]) {
+      if (id == null || id === '') continue;
+      if (!state.users.some((member) => member.id === id && member.status === 'active') || !inTeam(state, user, id)) {
+        throw new ApiError(403, 'Assignments must use active members of your team.');
+      }
+    }
+    const readScope = { leadId: scopedLeads, clientId: scopedClients, projectId: scopedProjects };
+    for (const [key, read] of Object.entries(readScope)) {
+      if (body[key] && !read(state, user).some((record) => record.id === body[key])) {
+        throw new ApiError(404, 'The linked record was not found in your workspace or team.');
+      }
+    }
+  }
+  if (/^\/users(?:\/[^/]+)?$/.test(path) && body.reportingManagerId) {
+    const manager = state.users.find((entry) => entry.id === body.reportingManagerId && entry.status === 'active');
+    if (!manager || !['manager', 'owner'].includes(manager.role) ||
+        (user.role !== 'owner' && manager.id !== user.id)) {
+      throw new ApiError(403, 'Select an active reporting manager in your team.');
+    }
+  }
+}
+
+function teamList(value) {
+  if (value == null) return [];
+  if (!Array.isArray(value)) throw new ApiError(422, 'Team members must be supplied as a list.');
+  return value;
+}
+
+function checkEmailAvailable(state, email, id) {
+  if (state.users.some((user) => user.email === email && user.id !== id)) {
+    throw new ApiError(409, 'This email address is already in use.');
+  }
+}
+
+function runRoute(state, request, path, { user, body, query }) {
+  return executeRoute(state, request.method, path, { user, body, query, makeId: crmId }).result;
+}
+
+async function register(request, { workspaces, sessions, limits }, body, token) {
+  await rateLimit(request, limits, 'register', 8, 3600);
+  if (typeof body.companyName !== 'string' || typeof body.ownerName !== 'string' ||
+      !body.companyName.trim() || !body.ownerName.trim()) {
+    throw new ApiError(422, 'Enter the workspace name and owner name.');
+  }
+  const state = emptyWorkspace();
+  const password = await hashPassword(body.password);
+  const { user, company } = runRoute(state, request, '/auth/register', {
+    body: { ...body, companyName: body.companyName.trim(), ownerName: body.ownerName.trim(), email: emailAddress(body.email), password },
+  });
+  await workspaces.insertOne({ _id: company.id, revision: 0, state });
+  return issueSession(request, sessions, user, password, { user, company }, token);
+}
+
+async function login(request, { workspaces, sessions, limits }, body, token) {
+  await rateLimit(request, limits, 'login', 20, 600);
+  const email = emailAddress(body.email);
+  const workspace = await workspaces.findOne({ 'state.users.email': email });
+  const user = workspace?.state.users.find((member) => member.email === email);
+  const password = user && workspace.state.passwords[user.id];
+  if (!await verifyPassword(body.password, password) || !user) throw unauthorized();
+  if (user.status !== 'active') throw new ApiError(403, 'Your account is deactivated. Contact your owner.');
+  return issueSession(request, sessions, user, password, { user, company: workspace.state.companies[0] }, token);
+}
+
+async function authenticated(request, { workspaces, sessions }, path, query, body, token) {
+  if (!token) throw expired();
+  const session = await sessions.findOne({ _id: token, expiresAt: { $gt: new Date() } });
+  if (!session) throw expired();
+  const workspace = await workspaces.findOne({ _id: session.companyId });
+  let newCredential;
+  const result = await runWorkspaceRequest(workspaces, workspace, async (state) => {
+    const user = state.users.find((member) => member.id === session.userId && member.status === 'active');
+    const current = user && state.passwords[user.id];
+    if (!current || digest(current) !== session.credential) throw expired();
+    if (path === '/auth/change-password' && request.method === 'POST') {
+      if (!await verifyPassword(body.currentPassword, current)) throw new ApiError(422, 'Current password is incorrect.');
+      state.passwords[user.id] = await hashPassword(body.newPassword);
+      newCredential = state.passwords[user.id];
+      return { user };
+    }
+
+    validateLinks(state, user, path, body);
+    if (path === '/activity' && user.role !== 'owner' && query.entityType && query.entityId) {
+      const scope = activityScopes[query.entityType];
+      if (!hasOwn(activityScopes, query.entityType) || !scope(state, user).some((entry) => entry.id === query.entityId)) {
+        throw new ApiError(404, 'This record is unavailable to your team.');
+      }
+    }
+    if (/^\/tasks\/[^/]+$/.test(path) && request.method === 'PATCH' && body.status === 'done' && user.role === 'employee') {
+      throw new ApiError(403, 'Employees submit work for review.');
+    }
+    const createsUser = path === '/users' && request.method === 'POST';
+    const updatesUser = /^\/users\/[^/]+$/.test(path) && request.method === 'PATCH';
+    let input = body;
+    if (createsUser || updatesUser) {
+      input = { ...body };
+      if (createsUser && (typeof body.name !== 'string' || !body.name.trim() || !['employee', 'manager'].includes(body.role))) {
+        throw new ApiError(422, 'Enter the employee name and select a role.');
+      }
+      if (hasOwn(body, 'email') || createsUser) {
+        input.email = emailAddress(body.email);
+        checkEmailAvailable(state, input.email, updatesUser ? path.split('/').at(-1) : undefined);
+      }
+      if (body.role !== undefined && !['employee', 'manager'].includes(body.role)) throw new ApiError(422, 'Select a valid staff role.');
+      if (createsUser) {
+        if (user.role !== 'owner' && (user.role !== 'manager' || body.role !== 'employee' ||
+            !state.workspaceConfig[user.companyId]?.permissions.manager?.employees?.create)) {
+          throw new ApiError(403, 'You cannot create this staff account.');
+        }
+        input.password = await hashPassword(body.password);
+      } else if (hasOwn(body, 'password')) {
+        if (user.role !== 'owner') throw new ApiError(403, 'Only the owner can reset a staff password.');
+        const id = path.split('/').at(-1);
+        if (!state.users.some((member) => member.id === id && member.role !== 'owner')) {
+          throw new ApiError(404, 'Staff account not found.');
+        }
+        state.passwords[id] = await hashPassword(body.password);
+        delete input.password;
+      }
+    }
+    return runRoute(state, request, path, { user, body: input, query });
+  });
+
+  if (newCredential) return issueSession(request, sessions, result.user, newCredential, { ok: true }, token);
+  if (path === '/company' && request.method === 'DELETE') {
+    return sessionResponse(request, result);
+  }
+  return NextResponse.json({ data: result }, { headers: noStore });
+}
+
+export async function crmRequest(request, { params }) {
+  const path = '/' + (await params).path.join('/');
+  const isPost = request.method === 'POST';
+  const publicEnquiry = isPost && path === '/public/enquiries';
+  const headers = publicEnquiry ? enquiryHeaders(request) : noStore;
+  try {
+    if (path === '/demo/reset') throw new ApiError(404, 'This endpoint is available only in demo mode.');
+    const publicAuth = isPost && ['/auth/register', '/auth/login', '/auth/logout'].includes(path);
+    const token = sessionToken(request);
+    if (!publicAuth && !publicEnquiry && !token) throw expired();
+    const body = await readBody(request, publicEnquiry);
+    const query = Object.fromEntries(request.nextUrl.searchParams);
+    const collections = await crmCollections();
+
+    if (isPost && path === '/auth/register') return await register(request, collections, body, token);
+    if (isPost && path === '/auth/login') return await login(request, collections, body, token);
+    if (isPost && path === '/auth/logout') {
+      if (token) await collections.sessions.deleteOne({ _id: token });
+      return sessionResponse(request, { ok: true });
+    }
+    if (publicEnquiry) {
+      const key = request.headers.get('x-website-key') || query.key || body.websiteKey || body.key;
+      if (typeof key !== 'string' || key.length > 128) throw new ApiError(401, 'Invalid or inactive website key.');
+      await rateLimit(request, collections.limits, 'enquiry', 100, 60);
+      const workspace = await collections.workspaces.findOne({ 'state.websites.secret': key });
+      if (!workspace) throw new ApiError(401, 'Invalid or inactive website key.');
+      const data = await runWorkspaceRequest(collections.workspaces, workspace, (state) => {
+        const website = state.websites.find((site) => site.secret === key && site.active);
+        if (!website) throw new ApiError(401, 'Invalid or inactive website key.');
+        const origin = request.headers.get('origin');
+        if (origin && origin !== crmOrigin(request)) {
+          let hostname;
+          try { hostname = new URL(origin).hostname; } catch { throw new ApiError(403, 'Website origin is not allowed.'); }
+          if (!website.allowedDomains.some((domain) => domain.toLowerCase() === hostname.toLowerCase())) {
+            throw new ApiError(403, 'Website origin is not allowed.');
+          }
+        }
+        return runRoute(state, request, path, { body, query: { ...query, key } });
+      });
+      return NextResponse.json({ data }, { headers });
+    }
+    return await authenticated(request, collections, path, query, body, token);
+  } catch (failure) {
+    let error = failure;
+    if (error.code === 11000) error = new ApiError(409, 'This email address is already in use.');
+    if (error instanceof ApiError) {
+      return NextResponse.json({ error: { message: error.message, code: error.code } }, { status: error.status, headers });
+    }
+    if (error instanceof TypeError || error instanceof RangeError) {
+      return NextResponse.json({ error: { message: 'The request contains invalid data.', code: 'VALIDATION' } }, { status: 422, headers });
+    }
+    console.error('CRM API request failed', { method: request.method, code: error.code ?? error.name });
+    return NextResponse.json({ error: { message: 'The CRM service is temporarily unavailable.', code: 'UNAVAILABLE' } }, { status: 503, headers });
+  }
+}

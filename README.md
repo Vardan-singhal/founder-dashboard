@@ -44,7 +44,7 @@ npm run smtp:test                         # Send a test to SMTP_USER
 npm run smtp:test -- recipient@example.com # Send a test to a chosen address
 ```
 
-The server mailer supports text messages and PDF attachments. The test command reports when the SMTP server accepts the message. Check the receiving mailbox to confirm delivery. Demo CRM records still live in browser storage. Sending email from the invoice and quotation screens requires an authenticated CRM backend.
+The server mailer supports text messages and PDF attachments. The test command reports when the SMTP server accepts the message. Check the receiving mailbox to confirm delivery. The invoice and quotation screens generate PDFs in the browser and use browser-local templates.
 
 ## 2. Folder structure
 
@@ -81,21 +81,21 @@ src/components/               ← ui.js kit, DataTable, KanbanBoard, MapView, Ad
 - Seed: one Indian service business in Pune (Nexora Interiors & Facility Services) with 1 owner, 2 managers, 5 employees, 44 leads across all stages, 13 website enquiries (5 unassigned, 1 duplicate), 12 clients, 8 projects, 32 tasks, 10 meetings, 16 visits with real coordinates, an active shift with 42 location pings, notifications and activity. All timestamps are relative to first load. **Settings → Data → Reset demo data** re-seeds.
 - Offline: when the browser is offline (or the network fails) check-ins/check-outs are queued in `localStorage` and replayed when the connection returns (visible "pending sync" badge in the top bar and on the visit). In mock mode, toggling DevTools → Network → Offline exercises this path.
 
-## 4. Connecting the real backend later
+## 4. Deploying the live CRM
 
-1. Build the API to `docs/API_CONTRACT.md` (same paths, envelopes, status codes, scoping and permission matrix).
-2. Set in `.env`:
+1. Set `MONGODB_URI` and `MONGODB_DB` in the server environment. For Vercel, configure them for each environment where the live CRM runs.
+2. Set these frontend variables before building or deploying:
+
    ```
    NEXT_PUBLIC_USE_MOCK_DATA=false
-   NEXT_PUBLIC_API_BASE_URL=https://api.yourcompany.com/api/v1
+   NEXT_PUBLIC_API_BASE_URL=/api/v1
    NEXT_PUBLIC_ENABLE_ROLE_SWITCHER=false
    ```
-3. `http.js` now sends `Authorization: Bearer <token>` (token returned by `/auth/login`), unwraps `{ data }`, surfaces `{ error }` messages and emits `founderos:unauthorized` on 401 (the app signs out).
-4. Nothing in `src/app` or `src/components` changes. Address search (Nominatim) is called directly from the browser via `locationsService`; proxy it server-side later if you prefer, keeping the same method signatures.
-5. Notification channels (email, WhatsApp) plug into the server-side notification service; the frontend only reads `/notifications`.
 
-### Security note (read this)
-Hiding UI is not security. `can(module, action)` in `AuthContext`, the sidebar filters and `RequireModule` guards exist only to shape each role's experience. The backend **must** independently enforce authentication, the permission matrix, role scoping and company data isolation on every endpoint (see sections 4–5 of the contract), validate webhook keys/origins, apply spam protection on `/public/enquiries`, and never trust client-supplied `companyId`, `assigneeId` outside the caller's team, or check-in timestamps older than the allowed replay window.
+3. Create the owner through `/register`, then add managers and employees from Employees. Demo accounts and records are scoped to browser storage and are separate from live accounts.
+4. Check `/api/health`, create a lead, and sign in as the assigned manager from a second browser session to verify persistence and role access.
+
+The built-in API uses an HTTP-only session cookie. An owner can reset a staff password from the employee profile. MongoDB uses the `crm_workspaces`, `crm_sessions`, and `crm_rate_limits` collections. Each workspace is stored as one document with a 14 MiB application limit and revision-checked writes. Larger workspaces or sustained attachment use require a storage model with separate record and file collections.
 
 ## 5. PWA
 

@@ -1,24 +1,25 @@
 'use client';
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { authService, usersService, settingsService, getToken, setToken } from '@/services';
+import { USE_COOKIE_SESSION } from '@/lib/config';
 const Ctx = createContext(null);
 export function AuthProvider({ children }) {
   const [state, setState] = useState({ loading: true, user: null, company: null, permissions: null, settings: null, directory: [] });
-  const load = useCallback(async () => {
-    if (!getToken()) { setState((s) => ({ ...s, loading: false, user: null })); return; }
+  const load = useCallback(async (reportError = false) => {
+    if (!USE_COOKIE_SESSION && !getToken()) { setState((s) => ({ ...s, loading: false, user: null })); return; }
     try {
       const me = await authService.me();
       const [permissions, settings, directory] = await Promise.all([settingsService.permissions(), settingsService.get(), usersService.directory()]);
       setState({ loading: false, user: me.user, company: me.company, permissions, settings, directory });
-    } catch (e) { if (e.status === 401 || e.status === 403) setToken(null); setState((s) => ({ ...s, loading: false, user: null })); }
+    } catch (e) { if (e.status === 401 || e.status === 403) setToken(null); setState((s) => ({ ...s, loading: false, user: null })); if (reportError === true) throw e; }
   }, []);
   useEffect(() => { load(); const onUnauth = () => { setToken(null); setState((s) => ({ ...s, user: null, loading: false })); }; window.addEventListener('founderos:unauthorized', onUnauth); return () => window.removeEventListener('founderos:unauthorized', onUnauth); }, [load]);
   const value = useMemo(() => ({
     ...state,
     isOwner: state.user?.role === 'owner', isManager: state.user?.role === 'manager', isEmployee: state.user?.role === 'employee',
     can: (module, action = 'view') => { const u = state.user; if (!u) return false; if (u.role === 'owner') return true; return !!state.permissions?.[u.role]?.[module]?.[action]; },
-    login: async (email, password) => { await authService.login(email, password); await load(); },
-    register: async (data) => { await authService.register(data); await load(); },
+    login: async (email, password) => { await authService.login(email, password); await load(true); },
+    register: async (data) => { await authService.register(data); await load(true); },
     logout: async () => { await authService.logout(); setState((s) => ({ ...s, user: null, company: null })); },
     switchUser: async (id) => { authService.switchUser(id); setState((s) => ({ ...s, loading: true })); await load(); },
     refresh: load,

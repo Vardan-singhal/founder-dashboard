@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/context/ToastContext';
+import { USE_COOKIE_SESSION } from '@/lib/config';
 import { Button, Card, Field, Input } from '@/components/ui';
 
 export default function RegisterPage() {
@@ -14,10 +15,11 @@ export default function RegisterPage() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
+  const minimumPasswordLength = USE_COOKIE_SESSION ? 12 : 8;
 
   const submit = async (e) => {
     e.preventDefault();
-    if (f.password.length < 8) return setError('Use at least 8 characters for your password.');
+    if (f.password.length < minimumPasswordLength) return setError(`Use at least ${minimumPasswordLength} characters for your password.`);
     if (f.password !== f.confirm) return setError('Those passwords do not match.');
     setBusy(true); setError('');
     try { await register(f); toast.success('Your workspace is ready'); router.replace('/dashboard'); }
@@ -41,7 +43,7 @@ export default function RegisterPage() {
             <Field label="Your name" required><Input required value={f.ownerName} onChange={set('ownerName')} /></Field>
             <Field label="Phone"><Input value={f.phone} onChange={set('phone')} placeholder="+91" /></Field>
             <Field label="Work email" required className="sm:col-span-2"><Input type="email" required value={f.email} onChange={set('email')} placeholder="you@company.com" /></Field>
-            <Field label="Password" required hint="At least 8 characters"><Input type="password" required value={f.password} onChange={set('password')} /></Field>
+            <Field label="Password" required hint={`At least ${minimumPasswordLength} characters`}><Input type="password" required value={f.password} onChange={set('password')} /></Field>
             <Field label="Confirm password" required><Input type="password" required value={f.confirm} onChange={set('confirm')} /></Field>
           </div>
           {error && <p role="alert" className="rounded-[14px] bg-[color-mix(in_srgb,var(--danger)_14%,transparent)] px-4 py-3 text-[13px] font-medium text-[var(--status-text)]">{error}</p>}

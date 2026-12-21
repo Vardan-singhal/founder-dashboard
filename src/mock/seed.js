@@ -4,6 +4,15 @@ import { DEFAULT_SETTINGS, MODULES, ACTIONS } from '@/lib/constants';
 import { avatarColors } from '@/lib/utils';
 
 export const SEED_VERSION = 9;
+
+export function emptyWorkspace() {
+  return {
+    version: SEED_VERSION,
+    companies: [], users: [], websites: [], leads: [], enquiries: [], submissions: [],
+    clients: [], projects: [], tasks: [], meetings: [], visits: [], shifts: [], pings: [],
+    notifications: [], activities: [], workspaceConfig: {}, passwords: {},
+  };
+}
 const CO = 'co1';
 
 function rng(seed) { let a = seed >>> 0; return () => { a |= 0; a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }

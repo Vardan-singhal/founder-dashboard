@@ -1,5 +1,5 @@
 // The ONLY transport in the app. Screens never import mock data; they call services, which call `api`.
-import { USE_MOCK_DATA, API_BASE_URL, STORAGE_KEYS } from '@/lib/config';
+import { USE_MOCK_DATA, USE_COOKIE_SESSION, API_BASE_URL, STORAGE_KEYS } from '@/lib/config';
 
 export class HttpError extends Error { constructor(status, message, code, details) { super(message); this.status = status; this.code = code || 'ERROR'; this.details = details; } }
 export const isNetworkError = (e) => e?.code === 'NETWORK' || e?.status === 0 || e?.name === 'TypeError';
@@ -17,7 +17,7 @@ function buildUrl(path, params) {
   const base = API_BASE_URL.replace(/\/$/, ''); const q = qs.toString(); return `${base}${path}${q ? (path.includes('?') ? '&' : '?') + q : ''}`;
 }
 async function viaHttp(method, path, params, body, headers = {}) {
-  const token = getToken(); let res;
+  const token = USE_COOKIE_SESSION ? null : getToken(); let res;
   try { res = await fetch(buildUrl(path, params), { method, headers: { 'Content-Type': 'application/json', Accept: 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}), ...headers }, body: body !== undefined ? JSON.stringify(body) : undefined, credentials: 'include' }); }
   catch (e) { throw new HttpError(0, 'Network error. Check your connection.', 'NETWORK'); }
   const json = await res.json().catch(() => ({}));

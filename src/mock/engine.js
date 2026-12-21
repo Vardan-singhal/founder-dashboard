@@ -133,15 +133,15 @@ export function inRange(dateStr, from, to) {
 export const requireFields = (body, fields) => { const missing = fields.filter((f) => body[f] == null || body[f] === ''); if (missing.length) throw new ApiError(422, `Missing required field${missing.length > 1 ? 's' : ''}: ${missing.join(', ')}`); };
 export const findOr404 = (list, id, label = 'Record') => { const x = list.find((i) => i.id === id); if (!x) throw new ApiError(404, `${label} not found`); return x; };
 
-function buildCtx(database, user, params, query, body) {
+function buildCtx(database, user, params, query, body, makeId) {
   const now = new Date();
   const config = user ? workspaceConfig(database, user.companyId) : null;
   const ctx = {
-    db: database, user, config, params, query, body: body || {}, now, iso: now.toISOString(), uid,
+    db: database, user, config, params, query, body: body || {}, now, iso: now.toISOString(), uid: makeId,
     can(module, action) { if (!user) return false; if (user.role === 'owner') return true; return !!config.permissions?.[user.role]?.[module]?.[action]; },
     assert(module, action) { if (!ctx.can(module, action)) throw new ApiError(403, `Your role is not allowed to ${action} ${module.replace('_', ' ')}`); },
-    notify(userIds, n) { [...new Set((Array.isArray(userIds) ? userIds : [userIds]).filter(Boolean))].forEach((userId) => { const recipient = database.users.find((entry) => entry.id === userId); if (!recipient || (user && recipient.companyId !== user.companyId) || (userId === user?.id && !n.self)) return; database.notifications.unshift({ id: uid('ntf'), companyId: recipient.companyId, userId, read: false, createdAt: ctx.iso, channel: 'in_app', ...n }); }); },
-    log(action, entityType, entityId, entityName, meta = {}) { database.activities.unshift({ id: uid('act'), companyId: user.companyId, actorId: user.id, actorName: user.name, action, entityType, entityId, entityName, meta, at: ctx.iso }); },
+    notify(userIds, n) { [...new Set((Array.isArray(userIds) ? userIds : [userIds]).filter(Boolean))].forEach((userId) => { const recipient = database.users.find((entry) => entry.id === userId); if (!recipient || (user && recipient.companyId !== user.companyId) || (userId === user?.id && !n.self)) return; database.notifications.unshift({ id: makeId('ntf'), companyId: recipient.companyId, userId, read: false, createdAt: ctx.iso, channel: 'in_app', ...n }); }); },
+    log(action, entityType, entityId, entityName, meta = {}) { database.activities.unshift({ id: makeId('act'), companyId: user.companyId, actorId: user.id, actorName: user.name, action, entityType, entityId, entityName, meta, at: ctx.iso }); },
   };
   return ctx;
 }
@@ -158,13 +158,17 @@ function dispatchRequest(method, path, params, body, token) {
   const database = loadDb();
   const [pathname, qs] = path.split('?');
   const query = { ...Object.fromEntries(new URLSearchParams(qs || '')), ...Object.fromEntries(Object.entries(params).filter(([, v]) => v != null && v !== '')) };
+  const user = resolveUser(database, token);
+  const { result, persistRequired } = executeRoute(database, method, pathname, { user, query, body, simulate: true });
+  saveDb(persistRequired);
+  return result;
+}
+
+export function executeRoute(database, method, pathname, { user, query = {}, body, simulate = false, makeId = uid } = {}) {
   const m = match(method, pathname);
   if (!m) throw new ApiError(404, `No route for ${method} ${pathname}`);
-  const user = resolveUser(database, token);
   if (!m.public && !user) throw new ApiError(401, 'Session expired. Please sign in again.');
-  if (method === 'GET' && !m.noFail && Math.random() < MOCK_ERROR_RATE) throw new ApiError(503, 'Temporary server error (simulated). Please retry.');
-  const ctx = buildCtx(database, user, m.params, query, body);
-  const result = m.handler(ctx);
-  saveDb(m.persistRequired);
-  return result;
+  if (simulate && method === 'GET' && !m.noFail && Math.random() < MOCK_ERROR_RATE) throw new ApiError(503, 'Temporary server error (simulated). Please retry.');
+  const ctx = buildCtx(database, user, m.params, query, body, makeId);
+  return { result: m.handler(ctx), persistRequired: m.persistRequired };
 }
