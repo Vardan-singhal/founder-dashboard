@@ -236,7 +236,7 @@ export function buildSeed(now = new Date()) {
   const ALL = ACTIONS;
   const permissions = {
     owner: perm(Object.fromEntries(MODULES.map((m) => [m.key, ALL]))),
-    manager: perm({ dashboard: ['view'], leads: ALL, enquiries: ['view', 'create', 'assign'], clients: ['view', 'create', 'edit'], invoices: ['view', 'create'], projects: ['view', 'create', 'edit', 'assign'], tasks: ALL, meetings: ALL, visits: ALL, tracking: ['view'], employees: ['view', 'create', 'edit'], action_centre: ['view'], reports: ['view'], activity: ['view'], settings: ['view'] }),
+    manager: perm({ dashboard: ['view'], leads: ALL, enquiries: ['view', 'create', 'assign'], clients: ['view', 'create', 'edit'], invoices: ['view', 'create'], quotations: ['view', 'create'], projects: ['view', 'create', 'edit', 'assign'], tasks: ALL, meetings: ALL, visits: ALL, tracking: ['view'], employees: ['view', 'create', 'edit'], action_centre: ['view'], reports: ['view'], activity: ['view'], settings: ['view'] }),
     employee: perm({ dashboard: ['view'], leads: ['view', 'create', 'edit'], enquiries: ['view'], clients: ['view'], projects: ['view'], tasks: ['view', 'create', 'edit'], meetings: ['view', 'create', 'edit'], visits: ['view', 'edit'], tracking: ['view'], action_centre: ['view'], settings: ['view'] }),
   };
 

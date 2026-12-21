@@ -74,7 +74,7 @@ Ping: `id, companyId, userId, shiftId, lat, lng, accuracy, at`. Pings are accept
 `visitRadiusM (150), trackingIntervalMin (5), retentionDays (60), stalledLeadDays (7), lateArrivalGraceMin (15), visitMissedAfterMin (120), upcomingMeetingWindowMin (120), assignment { mode: manual|round_robin, userIds[], cursor }`
 
 ### Permissions (per company)
-`{ manager: { [module]: { view, create, edit, delete, assign } }, employee: {...} }` — modules: `dashboard, leads, enquiries, clients, invoices, projects, tasks, meetings, visits, tracking, employees, action_centre, reports, activity, integrations, permissions, settings`. Owner is implicitly all-true.
+`{ manager: { [module]: { view, create, edit, delete, assign } }, employee: {...} }` — modules: `dashboard, leads, enquiries, clients, invoices, quotations, projects, tasks, meetings, visits, tracking, employees, action_centre, reports, activity, integrations, permissions, settings`. Owner is implicitly all-true.
 
 ## 3. Endpoints
 
@@ -272,6 +272,7 @@ Ping: `id, companyId, userId, shiftId, lat, lng, accuracy, at`. Pings are accept
 | enquiries | view, create, assign | view |
 | clients | view, create, edit | view |
 | invoices | view, create | — |
+| quotations | view, create | — |
 | projects | view, create, edit, assign | view |
 | tasks | view, create, edit, delete, assign | view, create, edit |
 | meetings | all | view, create, edit |

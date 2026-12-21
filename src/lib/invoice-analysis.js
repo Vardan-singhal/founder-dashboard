@@ -16,6 +16,22 @@ const metadataPatterns = [
   ['salesperson', /\b(?:salesperson|sales\s+person|sales\s+rep)\s*:?/gi, 'text'],
 ];
 
+const quotationFields = [
+  ['number', /\b(?:quotation|quote|estimate|proposal)\s*(?:no\.?|number|#|id|ref\.?|reference)\s*:?/gi, 'text'],
+  ['date', /\b(?:quotation|quote|estimate|proposal)\s+date\s*:?/gi, 'date'],
+  ['validUntil', /\b(?:valid\s+(?:until|till|through|up\s+to)|validity\s+date|expir(?:y|ation)\s+date|expires\s+on)\s*:?/gi, 'date'],
+  ['validity', /\b(?:valid\s+for|offer\s+validity|validity)\s*:?/gi, 'text'],
+  ['subject', /\bsubject\s*:/gi, 'text'],
+];
+
+const quotationClients = [
+  ['client', /\b(?:(?:prepared|quoted)\s+for|(?:quotation|quote|estimate|proposal)\s+(?:to|for)|attention\s+to|(?:prepared|addressed)\s+to)\s*:?/gi],
+];
+
+const quotationTotals = [
+  ['total', /\b(?:(?:quotation|quote|estimate|proposal)\s+total|total\s+(?:quote|quotation)\s+(?:value|amount)|total\s+(?:investment|project\s+cost|estimated\s+cost))\s*:?/gi, 'total'],
+];
+
 const clientPatterns = [
   ['client', /\b(?:please\s+pay\s+to|payee(?:\s+name)?|bill(?:ed|ing)?\s+to|billing\s+address|invoice\s+to|customer\s+details|client\s+details|recipient\s+details|buyer\s+details|sold\s+to|name\s+of\s+(?:customer|client|buyer)|customer\s+name|client\s+name|buyer\s+name|customer|client|recipient|buyer)\s*:?|^\s*to\s*:/gi],
   ['shipping', /\b(?:ship(?:ped|ping)?\s+to|shipping\s+address|delivery\s+address|consignee)\s*:?/gi],
@@ -102,10 +118,11 @@ function normalize(box, width, height) {
   return { x: x / width, y: y / height, w: (right - x) / width, h: (bottom - y) / height };
 }
 
-export function analyzeInvoiceLayout(words, width, height, context, { partial = false } = {}) {
+export function analyzeInvoiceLayout(words, width, height, context, { partial = false, kind = 'invoice' } = {}) {
+  const quotation = kind === 'quotation';
   const rows = groupInvoiceWords(words);
   if (!rows.length && partial) return { version: 1, currency: 'INR', fields: [], clientBlocks: [], table: null, columns: [], summaries: [] };
-  if (rows.length < 3 && !partial) throw new Error('The invoice text could not be read. Upload a clearer PDF or image.');
+  if (rows.length < 3 && !partial) throw new Error(`The ${kind} text could not be read. Upload a clearer PDF or image.`);
   const typical = rows.map((row) => row.height).sort((a, b) => a - b)[Math.floor(rows.length / 2)];
   const margin = Math.max(3, typical * 0.22);
   const right = Math.min(width, Math.max(...rows.map((row) => row.right)) + margin);
@@ -132,21 +149,22 @@ export function analyzeInvoiceLayout(words, width, height, context, { partial = 
       if (isTable(combined)) { tableHeader = combined; break; }
     }
   }
-  if (!tableHeader && !partial) throw new Error('Could not identify the invoice line-item table. Upload a sample with readable description and amount headings.');
+  if (!tableHeader && !partial) throw new Error(`Could not identify the ${kind} line-item table. Upload a sample with readable description and amount headings.`);
   const header = tableHeader?.row;
   const columns = tableHeader?.columns.filter((hit, index, list) => list.findIndex((other) => other.key === hit.key) === index) || [];
   const bottomRows = header ? rows.filter((row) => row.y > header.bottom + margin) : rows;
-  const summaryMatches = bottomRows.flatMap((row) => findMatches(row, totalPatterns).filter((hit) => {
+  const summariesToFind = quotation ? [...quotationTotals, ...totalPatterns] : totalPatterns;
+  const summaryMatches = bottomRows.flatMap((row) => findMatches(row, summariesToFind).filter((hit) => {
     const tail = row.text.slice(hit.end);
     return hit.kind === 'words' || ((numeric.test(tail) || !tail.trim()) && (hit.start === 0 || hit.x > width * 0.38));
   }));
   const grand = summaryMatches.find((hit) => hit.kind === 'total' || hit.kind === 'balance');
-  if (!grand && !partial) throw new Error('Could not identify the invoice total. Upload a sample with a readable total heading.');
+  if (!grand && !partial) throw new Error(`Could not identify the ${kind} total. Upload a sample with a readable total heading.`);
   const firstSummaryY = Math.min(height, ...summaryMatches.map((hit) => hit.row.y));
   const sectionEnd = header ? header.y : firstSummaryY;
   const topRows = rows.filter((row) => row.y < sectionEnd - margin);
   const paymentRequest = topRows.some((row) => /\bpayment\s+request\s+form\b/i.test(row.text));
-  if (paymentRequest && context && header && (grand || partial && summaryMatches.length)) {
+  if (!quotation && paymentRequest && context && header && (grand || partial && summaryMatches.length)) {
     try {
       return analyzePaymentRequest({ rows, topRows, header, columns, summaryMatches, firstSummaryY, typical, margin, width, height, context });
     } catch (error) {
@@ -177,8 +195,10 @@ export function analyzeInvoiceLayout(words, width, height, context, { partial = 
       });
     } else if (!partial) throw new Error('The line-item area is too small or unclear in the sample.');
   }
-  const metadataHits = topRows.flatMap((row) => findMatches(row, metadataPatterns));
-  const clientHits = topRows.flatMap((row) => findMatches(row, clientPatterns).filter((hit) => {
+  const fieldsToFind = quotation ? [...quotationFields, ...metadataPatterns] : metadataPatterns;
+  const clientsToFind = quotation ? [...quotationClients, ...clientPatterns] : clientPatterns;
+  const metadataHits = topRows.flatMap((row) => findMatches(row, fieldsToFind));
+  const clientHits = topRows.flatMap((row) => findMatches(row, clientsToFind).filter((hit) => {
     // Generic words also occur inside customer company names. Only read them
     // as headings when they are stand-alone or explicitly followed by a colon.
     if (/^(customer|client|recipient|buyer)$/i.test(hit.label)) {
@@ -187,7 +207,9 @@ export function analyzeInvoiceLayout(words, width, height, context, { partial = 
     return true;
   }));
   const markers = [...metadataHits, ...clientHits];
-  if (!clientHits.length && !partial) throw new Error('Could not identify the client or billing address. Upload a sample with a readable Bill To, Customer, Client or Buyer section.');
+  if (!clientHits.length && !partial) throw new Error(quotation
+    ? 'Could not identify the quotation recipient. Upload a sample with a readable Prepared For, Quote To or Client section.'
+    : 'Could not identify the client or billing address. Upload a sample with a readable Bill To, Customer, Client or Buyer section.');
 
   function columnRight(hit) {
     const candidates = markers.filter((other) => other !== hit && other.x > hit.x + typical * 3 && other.row.y >= hit.row.y - typical && other.row.y < sectionEnd);
@@ -265,7 +287,7 @@ export function analyzeInvoiceLayout(words, width, height, context, { partial = 
     };
   });
   const pageFields = partial && !table && !clientBlocks.length && !summaries.length
-    ? fields.filter((field) => field.key === 'number' || /\b(?:invoice|bill|receipt)\s+date\b/i.test(field.label))
+    ? fields.filter((field) => field.key === 'number' || /\b(?:invoice|bill|receipt|quotation|quote|estimate|proposal)\s+date\b/i.test(field.label))
     : fields;
   return { version: 1, currency: currencyFrom(rows.map((row) => row.text).join(' ')), fields: pageFields, clientBlocks, table, columns: tableColumns, summaries };
 }

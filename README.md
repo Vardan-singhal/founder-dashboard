@@ -8,6 +8,8 @@ A production-grade, mobile-first PWA for owners of small and medium service busi
 
 ## 1. Setup
 
+Use Node.js 20.19 or later.
+
 ```bash
 npm install
 cp .env.example .env     # defaults to mock mode
@@ -28,6 +30,20 @@ Demo accounts (mock mode, password `password123`):
 
 A **development-only role switcher** ("Dev: view as") sits in the top bar whenever mock mode is on (`NEXT_PUBLIC_ENABLE_ROLE_SWITCHER`), so every role can be exercised without logging out.
 
+### MongoDB and Gmail SMTP
+
+In your local `.env`, fill in `MONGODB_URI` with your MongoDB connection string and set `MONGODB_DB` to the database name. For a standard local MongoDB instance, use `mongodb://127.0.0.1:27017`. For Atlas, use the connection string from Atlas with your database user's credentials. Restart Next.js after changing `.env`. With the app running, `GET /api/health` pings MongoDB and returns HTTP 200 on success or HTTP 503 when the connection is unavailable.
+
+Set `SMTP_USER` to the Gmail sender and put its Gmail app password in `SMTP_APP_PASSWORD`. The example uses `smtp.gmail.com` on port 465 with TLS. Gmail requires 2-Step Verification for app passwords. Keep the connection string and app password in the ignored `.env` file or your deployment's server environment. [Google app password instructions](https://support.google.com/accounts/answer/185833)
+
+```bash
+npm run smtp:verify                       # Check SMTP authentication without sending
+npm run smtp:test                         # Send a test to SMTP_USER
+npm run smtp:test -- recipient@example.com # Send a test to a chosen address
+```
+
+The server mailer supports text messages and PDF attachments. The test command reports when the SMTP server accepts the message. Check the receiving mailbox to confirm delivery. Demo CRM records still live in browser storage. Sending email from the invoice and quotation screens requires an authenticated CRM backend.
+
 ## 2. Folder structure
 
 ```
@@ -40,7 +56,9 @@ src/app/
   (app)/dashboard, leads, leads/[id], enquiries, clients, clients/[id], projects, projects/[id],
        tasks, meetings, visits, visits/[id], tracking, employees, employees/[id], action-centre,
        reports, notifications, activity, search, settings, settings/integrations, settings/permissions
-  api/health                  ← platform health check (untouched)
+  api/health                  ← MongoDB connectivity check
+src/db/index.ts               ← shared MongoDB client for server code
+src/server/mail.mjs           ← server-side SMTP mailer
 src/lib/config.js             ← USE_MOCK_DATA, API_BASE_URL and friends
 src/lib/constants.js          ← stages, statuses, modules, actions
 src/lib/rules.js              ← shared business rules + Action Centre alert builder
@@ -115,7 +133,7 @@ Hiding UI is not security. `can(module, action)` in `AuthContext`, the sidebar f
 - [ ] Notifications bell count updates after actions; mark read / mark all read.
 
 ## 7. Scripts
-`npm run dev`, `npm run build`, `npm start`, `npm run lint`. The repository also contains the platform's `/api/health` route and Drizzle scaffolding, which the frontend does not use.
+`npm run dev`, `npm run build`, `npm start`, `npm run lint`, `npm run typecheck`, `npm run smtp:verify`, `npm run smtp:test`.
 
 ## 8. Visual system — dusk sky
 

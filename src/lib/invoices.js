@@ -117,7 +117,7 @@ async function analyzeSourcePage(source, options) {
   }
 }
 
-function mergePages(pages, name) {
+function mergePages(pages, name, kind) {
   const tablePages = pages.filter((page) => page.layout.table);
   if (!tablePages.length) throw new Error('Could not identify a line-item table anywhere in the uploaded pages.');
   const clientBlocks = pages.flatMap((page) => page.layout.clientBlocks);
@@ -144,7 +144,7 @@ function mergePages(pages, name) {
     return { ...page, layout: { ...page.layout, summaries } };
   });
   const summaries = [...canonical.values()];
-  if (!summaries.some((summary) => ['total', 'balance'].includes(summary.kind))) throw new Error('Could not identify an invoice total anywhere in the uploaded pages.');
+  if (!summaries.some((summary) => ['total', 'balance'].includes(summary.kind))) throw new Error(`Could not identify a total anywhere in the uploaded ${kind} pages.`);
   return {
     name,
     pages: mergedPages,
@@ -152,21 +152,21 @@ function mergePages(pages, name) {
   };
 }
 
-export async function readInvoiceSample(input, onProgress) {
+export async function readInvoiceSample(input, onProgress, { kind = 'invoice' } = {}) {
   const files = Array.isArray(input) ? input : [input];
-  if (!files.length) throw new Error('Choose at least one invoice sample.');
+  if (!files.length) throw new Error(`Choose at least one ${kind} sample.`);
   const sources = [];
   for (const file of files) sources.push(...await readSourcePages(file));
   const name = files.length === 1 ? files[0].name : files.length + ' files · ' + files[0].name;
   if (sources.length === 1) {
     onProgress?.(1, 1);
-    return { name, ...await analyzeSourcePage(sources[0], { partial: false }) };
+    return { name, ...await analyzeSourcePage(sources[0], { partial: false, kind }) };
   }
   const pages = [];
   let previousLayout;
   for (const [index, source] of sources.entries()) {
     onProgress?.(index + 1, sources.length);
-    const page = await analyzeSourcePage(source, { partial: true, previousLayout });
+    const page = await analyzeSourcePage(source, { partial: true, previousLayout, kind });
     pages.push(page);
     if (page.layout.table) previousLayout = page.layout;
   }
@@ -185,7 +185,7 @@ export async function readInvoiceSample(input, onProgress) {
       if (source.words.length && (needsTable || needsClient || needsTotal)) {
         onProgress?.(index + 1, sources.length);
         try {
-          const recovered = await analyzeStoredInvoice(source.template, undefined, { partial: true, previousLayout });
+          const recovered = await analyzeStoredInvoice(source.template, undefined, { partial: true, previousLayout, kind });
           if ((needsTable && recovered.layout.table || needsClient && recovered.layout.clientBlocks.length || needsTotal && hasTotal(recovered)) &&
             (!page.layout.table || recovered.layout.table) && (!page.layout.clientBlocks.length || recovered.layout.clientBlocks.length) && (!hasTotal(page) || hasTotal(recovered))) {
             pages[index] = recovered;
@@ -207,7 +207,7 @@ export async function readInvoiceSample(input, onProgress) {
     }
     if (page.layout.table) previousLayout = page.layout;
   }
-  return mergePages(pages, name);
+  return mergePages(pages, name, kind);
 }
 function database() {
   return new Promise((resolve, reject) => {
