@@ -4,6 +4,7 @@ import { STORAGE_KEYS, MOCK_DELAY, MOCK_ERROR_RATE } from '@/lib/config';
 import { DEFAULT_SETTINGS } from '@/lib/constants';
 import { uid } from '@/lib/utils';
 import { buildSeed, defaultPermissions, SEED_VERSION } from './seed';
+import { ensureDepartments } from './departments';
 
 export class ApiError extends Error {
   constructor(status, message, code) { super(message); this.status = status; this.code = code || (status === 401 ? 'UNAUTHENTICATED' : status === 403 ? 'FORBIDDEN' : status === 404 ? 'NOT_FOUND' : status === 422 ? 'VALIDATION' : 'ERROR'); }
@@ -165,6 +166,7 @@ function dispatchRequest(method, path, params, body, token) {
 }
 
 export function executeRoute(database, method, pathname, { user, query = {}, body, simulate = false, makeId = uid } = {}) {
+  ensureDepartments(database);
   const m = match(method, pathname);
   if (!m) throw new ApiError(404, `No route for ${method} ${pathname}`);
   if (!m.public && !user) throw new ApiError(401, 'Session expired. Please sign in again.');

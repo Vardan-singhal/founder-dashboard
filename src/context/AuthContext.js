@@ -1,22 +1,22 @@
 'use client';
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
-import { authService, usersService, settingsService, getToken, setToken } from '@/services';
+import { authService, usersService, departmentsService, settingsService, getToken, setToken } from '@/services';
 import { USE_COOKIE_SESSION } from '@/lib/config';
 const Ctx = createContext(null);
 export function AuthProvider({ children }) {
-  const [state, setState] = useState({ loading: true, user: null, company: null, permissions: null, settings: null, directory: [] });
+  const [state, setState] = useState({ loading: true, user: null, company: null, permissions: null, settings: null, directory: [], departments: [] });
   const load = useCallback(async (reportError = false) => {
     if (!USE_COOKIE_SESSION && !getToken()) { setState((s) => ({ ...s, loading: false, user: null })); return; }
     try {
       const me = await authService.me();
       if (me.user.mustChangePassword) {
-        setState({ loading: false, user: me.user, company: me.company, permissions: null, settings: null, directory: [] });
+        setState({ loading: false, user: me.user, company: me.company, permissions: null, settings: null, directory: [], departments: [] });
         return me.user;
       }
-      const [permissions, settings, directory] = await Promise.all([settingsService.permissions(), settingsService.get(), usersService.directory()]);
-      const next = { loading: false, user: me.user, company: me.company, permissions, settings, directory };
+      const [permissions, settings, directory, departments] = await Promise.all([settingsService.permissions(), settingsService.get(), usersService.directory(), departmentsService.list()]);
+      const next = { loading: false, user: me.user, company: me.company, permissions, settings, directory, departments };
       setState((previous) => {
-        for (const key of ['user', 'company', 'permissions', 'settings', 'directory']) {
+        for (const key of ['user', 'company', 'permissions', 'settings', 'directory', 'departments']) {
           if (JSON.stringify(previous[key]) === JSON.stringify(next[key])) next[key] = previous[key];
         }
         return previous.loading === next.loading && Object.keys(next).every((key) => previous[key] === next[key]) ? previous : next;
@@ -36,7 +36,7 @@ export function AuthProvider({ children }) {
   const value = useMemo(() => ({
     ...state,
     isOwner: state.user?.role === 'owner', isManager: state.user?.role === 'manager', isEmployee: state.user?.role === 'employee',
-    can: (module, action = 'view') => { const u = state.user; if (!u) return false; if (u.role === 'owner') return true; return !!state.permissions?.[u.role]?.[module]?.[action]; },
+    can: (module, action = 'view') => { const u = state.user; if (!u) return false; if (u.role === 'owner') return true; if (module === 'departments') return action === 'view'; return !!state.permissions?.[u.role]?.[module]?.[action]; },
     login: async (email, password) => { await authService.login(email, password); return load(true); },
     register: async (data) => { await authService.register(data); await load(true); },
     logout: async () => { await authService.logout(); setState((s) => ({ ...s, user: null, company: null })); },
@@ -47,6 +47,8 @@ export function AuthProvider({ children }) {
     setPermissions: (permissions) => setState((s) => ({ ...s, permissions })),
     userName: (id) => state.directory.find((u) => u.id === id)?.name || (id ? 'Unknown' : '—'),
     userById: (id) => state.directory.find((u) => u.id === id) || null,
+    departmentName: (id) => state.departments.find((department) => department.id === id)?.name || '—',
+    meetingAttendees: () => state.directory.filter((person) => person.status === 'active'),
     teamMembers: () => { const u = state.user; if (!u) return []; const act = state.directory.filter((x) => x.status === 'active'); if (u.role === 'owner') return act; if (u.role === 'manager') return act.filter((x) => x.id === u.id || x.reportingManagerId === u.id); return act.filter((x) => x.id === u.id); },
     assignableUsers: () => { const u = state.user; if (!u) return []; const act = state.directory.filter((x) => x.status === 'active' && x.role !== 'owner'); if (u.role === 'owner') return act; if (u.role === 'manager') return act.filter((x) => x.reportingManagerId === u.id || x.id === u.id); return act.filter((x) => x.id === u.id); },
   }), [state, load]);

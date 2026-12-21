@@ -51,13 +51,14 @@ function Meetings() {
 }
 
 function MeetingFormModal({ open, onClose, meeting, defaults = {}, onSaved }) {
+  const { meetingAttendees } = useAuth();
   const toast = useToast(); const [busy, setBusy] = useState(false);
   const empty = { title: '', leadId: '', clientId: '', projectId: '', start: '', end: '', mode: 'in_person', location: '', attendeeIds: [], reminderMinutes: 30, notes: '' };
   const [f, setF] = useState(empty);
   useEffect(() => { if (!open) return; const start = defaults.start ? new Date(defaults.start) : addMinutes(new Date(), 60 - (new Date().getMinutes() % 30)); setF(meeting ? { ...empty, ...Object.fromEntries(Object.keys(empty).map((k) => [k, meeting[k] ?? empty[k]])), start: toInputDateTime(meeting.start), end: toInputDateTime(meeting.end) } : { ...empty, leadId: defaults.leadId || '', clientId: defaults.clientId || '', projectId: defaults.projectId || '', start: toInputDateTime(start), end: toInputDateTime(addMinutes(start, 45)) }); // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, meeting]);
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
-  return <Modal open={open} onClose={onClose} title={meeting ? 'Edit meeting' : 'Schedule meeting'} size="lg" footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button loading={busy} disabled={!f.title.trim() || !f.start || !f.end} onClick={async () => { setBusy(true); try { const payload = { ...f, start: new Date(f.start).toISOString(), end: new Date(f.end).toISOString(), leadId: f.leadId || null, clientId: f.clientId || null, projectId: f.projectId || null, reminderMinutes: Number(f.reminderMinutes) }; meeting ? await meetingsService.update(meeting.id, payload) : await meetingsService.create(payload); toast.success(meeting ? 'Meeting updated' : 'Meeting scheduled'); onSaved?.(); onClose(); } catch (e) { toast.error(e); } finally { setBusy(false); } }}>{meeting ? 'Save' : 'Schedule'}</Button></>}>
+  return <Modal open={open} onClose={onClose} title={meeting ? 'Edit meeting' : 'Schedule meeting'} size="lg" footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button loading={busy} disabled={!f.title.trim() || !f.start || !f.end} onClick={async () => { setBusy(true); try { const allowed = new Set(meetingAttendees().map((person) => person.id)); const payload = { ...f, attendeeIds: f.attendeeIds.filter((id) => allowed.has(id)), start: new Date(f.start).toISOString(), end: new Date(f.end).toISOString(), leadId: f.leadId || null, clientId: f.clientId || null, projectId: f.projectId || null, reminderMinutes: Number(f.reminderMinutes) }; meeting ? await meetingsService.update(meeting.id, payload) : await meetingsService.create(payload); toast.success(meeting ? 'Meeting updated' : 'Meeting scheduled'); onSaved?.(); onClose(); } catch (e) { toast.error(e); } finally { setBusy(false); } }}>{meeting ? 'Save' : 'Schedule'}</Button></>}>
     <div className="grid gap-4 sm:grid-cols-2">
       <Field label="Title" required className="sm:col-span-2"><Input autoFocus value={f.title} onChange={set('title')} /></Field>
       <Field label="Starts" required><Input type="datetime-local" value={f.start} onChange={(e) => setF({ ...f, start: e.target.value, end: f.end && new Date(f.end) > new Date(e.target.value) ? f.end : toInputDateTime(addMinutes(new Date(e.target.value), 45)) })} /></Field>
@@ -68,7 +69,7 @@ function MeetingFormModal({ open, onClose, meeting, defaults = {}, onSaved }) {
       <Field label="Linked client"><ClientSelect value={f.clientId} onChange={(v) => setF({ ...f, clientId: v || '' })} placeholder="None" /></Field>
       <Field label="Linked project"><ProjectSelect value={f.projectId} onChange={(v) => setF({ ...f, projectId: v || '' })} placeholder="None" /></Field>
       <Field label="Reminder"><Select value={f.reminderMinutes} onChange={set('reminderMinutes')} options={[{ value: 10, label: '10 minutes before' }, { value: 30, label: '30 minutes before' }, { value: 60, label: '1 hour before' }, { value: 1440, label: '1 day before' }]} /></Field>
-      <Field label="Attendees" className="sm:col-span-2"><UserMultiSelect value={f.attendeeIds} onChange={(v) => setF({ ...f, attendeeIds: v })} /></Field>
+      <Field label="Attendees" hint="Select the owner or active members of your department." className="sm:col-span-2"><UserMultiSelect meeting value={f.attendeeIds} onChange={(v) => setF({ ...f, attendeeIds: v })} /></Field>
       <Field label="Agenda / notes" className="sm:col-span-2"><Textarea value={f.notes} onChange={set('notes')} /></Field>
     </div>
   </Modal>;

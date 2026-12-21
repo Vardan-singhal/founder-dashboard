@@ -36,6 +36,7 @@ export const NAV = [
   { href: '/settings', label: 'Settings', icon: Settings, module: 'settings', group: 'Admin' },
   { href: '/settings/integrations', label: 'Integrations', icon: Plug, module: 'integrations', group: 'Admin' },
   { href: '/settings/permissions', label: 'Permissions', icon: ShieldCheck, module: 'permissions', group: 'Admin' },
+  { href: '/departments', label: 'Departments', icon: Building2, module: 'departments' },
 ];
 
 export function RequireModule({ module, action = 'view', children }) {

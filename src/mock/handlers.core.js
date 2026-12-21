@@ -3,10 +3,11 @@ import { route, paginate, applyFilters, inRange, requireFields, findOr404, ApiEr
 import { findDuplicateLead, nextRoundRobinAssignee, isLeadActive, computePerformance } from '@/lib/rules';
 import { LEAD_STAGES } from '@/lib/constants';
 import { avatarColors } from '@/lib/utils';
+import { ensureDepartments, visiblePeople } from './departments';
 
 // ---------- Scoping (identical rules to the backend) ----------
 export const coll = (db, user, name) => (db[name] || []).filter((x) => x.companyId === user.companyId);
-export const teamIds = (db, user) => (user.role === 'owner' ? null : user.role === 'manager' ? [user.id, ...coll(db, user, 'users').filter((u) => u.reportingManagerId === user.id).map((u) => u.id)] : [user.id]);
+export const teamIds = (db, user) => (user.role === 'owner' ? null : user.role === 'manager' ? [user.id, ...visiblePeople(db, user).filter((u) => u.reportingManagerId === user.id && u.departmentId === user.departmentId).map((u) => u.id)] : [user.id]);
 export const inTeam = (db, user, id) => { const t = teamIds(db, user); return !t || t.includes(id); };
 export const managerOf = (db, userId) => db.users.find((u) => u.id === userId)?.reportingManagerId || null;
 export const ownersAndManagersOf = (db, user, userId) => [...coll(db, user, 'users').filter((u) => u.role === 'owner').map((u) => u.id), managerOf(db, userId)].filter(Boolean);
@@ -37,6 +38,7 @@ route('POST', '/auth/register', ({ db, body, uid, iso }) => {
   const company = { id: uid('co'), name: body.companyName, industry: body.industry || '', city: body.city || '', address: '', phone: body.phone || '', email: body.email, website: '', createdAt: iso };
   const user = { id: uid('u'), companyId: company.id, name: body.ownerName, email: body.email, phone: body.phone || '', role: 'owner', designation: 'Owner', reportingManagerId: null, status: 'active', avatarColor: avatarColors[0], consentAcceptedAt: null, createdAt: iso };
   db.companies.push(company); db.users.push(user); db.passwords[user.id] = body.password;
+  ensureDepartments(db);
   return { token: `mock:${user.id}`, user: publicUser(user), company };
 }, { public: true, noFail: true });
 route('POST', '/auth/logout', () => ({ ok: true }), { noFail: true });
@@ -45,28 +47,63 @@ route('PATCH', '/auth/profile', ({ db, user, body, log }) => { ['name', 'phone',
 route('POST', '/auth/change-password', ({ db, user, body }) => { requireFields(body, ['currentPassword', 'newPassword']); if (db.passwords[user.id] !== body.currentPassword) throw new ApiError(422, 'Current password is incorrect'); if (String(body.newPassword).length < 8) throw new ApiError(422, 'New password must be at least 8 characters'); db.passwords[user.id] = body.newPassword; return { ok: true }; });
 
 // ---------- Users ----------
-route('GET', '/users/directory', ({ db, user }) => coll(db, user, 'users').map(({ id, name, role, reportingManagerId, status, avatarColor, designation, email, phone }) => ({ id, name, role, reportingManagerId, status, avatarColor, designation, email, phone })), { noFail: true });
-route('GET', '/users', ({ db, user, query, assert }) => { assert('employees', 'view'); return paginate(applyFilters(scopedUsers(db, user), query, ['role', 'status', 'reportingManagerId']), query, { searchKeys: ['name', 'email', 'designation', 'phone'], defaultSort: 'name', defaultOrder: 'asc' }); });
+route('GET', '/users/directory', ({ db, user }) => visiblePeople(db, user).map(({ id, name, role, reportingManagerId, departmentId, status, avatarColor, designation, email, phone }) => ({ id, name, role, reportingManagerId, departmentId, status, avatarColor, designation, email, phone })), { noFail: true });
+route('GET', '/users', ({ db, user, query, assert }) => { assert('employees', 'view'); return paginate(applyFilters(visiblePeople(db, user).filter((person) => user.role === 'owner' || person.role !== 'owner'), query, ['role', 'status', 'reportingManagerId', 'departmentId']), query, { searchKeys: ['name', 'email', 'designation', 'phone'], defaultSort: 'name', defaultOrder: 'asc' }); });
+
+function staffDepartment(db, actor, body, existing) {
+  const available = coll(db, actor, 'departments');
+  const departmentId = body.departmentId ?? existing?.departmentId ?? (actor.role === 'owner' ? (available.length === 1 ? available[0].id : null) : actor.departmentId);
+  if (!available.some((department) => department.id === departmentId)) throw new ApiError(422, 'Select a department.');
+  if (actor.role !== 'owner' && departmentId !== actor.departmentId) throw new ApiError(403, 'You can only manage staff in your department.');
+  return departmentId;
+}
+function reportingManager(db, actor, body, departmentId, role, existing) {
+  if (role === 'manager') return coll(db, actor, 'users').find((member) => member.role === 'owner')?.id || null;
+  if (actor.role === 'manager') return actor.id;
+  const selected = body.reportingManagerId === undefined ? existing?.reportingManagerId : body.reportingManagerId;
+  if (!selected) return null;
+  const manager = coll(db, actor, 'users').find((member) => member.id === selected && member.status === 'active' && (member.role === 'owner' || (member.role === 'manager' && member.departmentId === departmentId)));
+  if (!manager || manager.id === existing?.id) {
+    if (body.reportingManagerId === undefined) return null;
+    throw new ApiError(422, 'Reporting managers must belong to the selected department.');
+  }
+  return manager.id;
+}
 route('POST', '/users', ({ db, user, body, assert, uid, iso, log, notify }) => {
   assert('employees', 'create'); requireFields(body, ['name', 'email', 'role']);
   if (body.role === 'owner' || (user.role !== 'owner' && body.role !== 'employee')) throw new ApiError(403, user.role === 'owner' ? 'Only one owner per company' : 'Managers can only create employees');
   if (db.users.some((u) => u.email.toLowerCase() === body.email.toLowerCase())) throw new ApiError(422, 'Email already in use');
-  const u = { id: uid('u'), companyId: user.companyId, name: body.name, email: body.email, phone: body.phone || '', role: body.role, designation: body.designation || '', reportingManagerId: body.role === 'manager' ? user.role === 'owner' ? user.id : null : body.reportingManagerId || (user.role === 'manager' ? user.id : null), status: 'active', avatarColor: avatarColors[db.users.length % avatarColors.length], consentAcceptedAt: null, createdAt: iso };
+  const departmentId = staffDepartment(db, user, body);
+  const u = { id: uid('u'), companyId: user.companyId, name: body.name, email: body.email, phone: body.phone || '', role: body.role, designation: body.designation || '', departmentId, reportingManagerId: reportingManager(db, user, body, departmentId, body.role), status: 'active', avatarColor: avatarColors[db.users.length % avatarColors.length], consentAcceptedAt: null, createdAt: iso };
   db.users.push(u); db.passwords[u.id] = body.password || 'password123'; log('user.created', 'user', u.id, u.name, { role: u.role }); notify(u.id, { type: 'user', title: 'Welcome to Founder OS', body: `${user.name} added you as ${u.role}.`, link: '/settings' });
   return publicUser(u);
 });
 route('GET', '/users/:id', ({ db, user, params }) => {
-  const u = assertVisible(scopedUsers(db, user), params.id, 'User');
+  const u = assertVisible(visiblePeople(db, user), params.id, 'User');
+  if (user.role !== 'owner' && !scopedUsers(db, user).some((member) => member.id === u.id)) {
+    return { ...publicUser(u), profileOnly: true, manager: null, reports: [], leads: [], tasks: [], visits: [], performance: computePerformance(u.id, { tasks: [], leads: [], visits: [] }) };
+  }
   const leads = coll(db, user, 'leads').filter((l) => l.assigneeId === u.id), tasks = coll(db, user, 'tasks').filter((t) => t.assigneeId === u.id), visits = coll(db, user, 'visits').filter((v) => v.employeeId === u.id);
-  return { ...publicUser(u), manager: publicUser(db.users.find((x) => x.id === u.reportingManagerId)), reports: db.users.filter((x) => x.reportingManagerId === u.id).map(publicUser), leads, tasks, visits, performance: computePerformance(u.id, { tasks, leads, visits }) };
+  const people = visiblePeople(db, user);
+  return { ...publicUser(u), manager: publicUser(people.find((x) => x.id === u.reportingManagerId)), reports: people.filter((x) => x.reportingManagerId === u.id).map(publicUser), leads, tasks, visits, performance: computePerformance(u.id, { tasks, leads, visits }) };
 });
 route('GET', '/users/:id/performance', ({ db, user, params, query }) => { const u = assertVisible(scopedUsers(db, user), params.id, 'User'); const f = (arr, k) => arr.filter((x) => !query.from && !query.to ? true : inRange(x[k], query.from, query.to)); return computePerformance(u.id, { tasks: f(coll(db, user, 'tasks'), 'createdAt'), leads: f(coll(db, user, 'leads'), 'createdAt'), visits: f(coll(db, user, 'visits'), 'scheduledAt') }); });
 route('PATCH', '/users/:id', ({ db, user, params, body, assert, log }) => {
   assert('employees', 'edit'); const u = assertVisible(scopedUsers(db, user), params.id, 'User');
   if (user.role !== 'owner' && (u.role !== 'employee' || body.role)) throw new ApiError(403, 'Managers can only edit their employees');
   if (body.role === 'owner' && u.role !== 'owner') throw new ApiError(403, 'Only one owner per company');
-  ['name', 'phone', 'designation', 'reportingManagerId', 'email'].forEach((k) => { if (body[k] !== undefined) u[k] = body[k]; });
-  if (user.role === 'owner' && body.role && u.role !== 'owner') u.role = body.role;
+  if (u.role !== 'owner') {
+    const role = user.role === 'owner' && body.role ? body.role : u.role;
+    const departmentId = staffDepartment(db, user, body, u);
+    const managerId = reportingManager(db, user, body, departmentId, role, u);
+    if (role !== 'manager' || departmentId !== u.departmentId) {
+      for (const report of coll(db, user, 'users').filter((member) => member.reportingManagerId === u.id)) {
+        if (role !== 'manager' || report.departmentId !== departmentId) report.reportingManagerId = null;
+      }
+    }
+    Object.assign(u, { role, departmentId, reportingManagerId: managerId });
+  }
+  ['name', 'phone', 'designation', 'email'].forEach((k) => { if (body[k] !== undefined) u[k] = body[k]; });
   log('user.updated', 'user', u.id, u.name); return publicUser(u);
 });
 route('POST', '/users/:id/status', ({ db, user, params, body, assert, log }) => { assert('employees', 'edit'); const u = assertVisible(scopedUsers(db, user), params.id, 'User'); if (u.role === 'owner') throw new ApiError(403, 'Owner cannot be deactivated'); u.status = body.status === 'inactive' ? 'inactive' : 'active'; log(`user.${u.status === 'active' ? 'activated' : 'deactivated'}`, 'user', u.id, u.name); return publicUser(u); });
@@ -169,7 +206,7 @@ const leadDetail = (db, user, lead) => {
     ...meetings.map((m) => ({ id: m.id, kind: 'meeting', title: `Meeting: ${m.title}`, detail: m.notes, at: m.start, by: m.organizerId, link: `/meetings?open=${m.id}` })),
     ...enquiries.map((e) => ({ id: e.id, kind: 'enquiry', title: e.status === 'attached_duplicate' ? 'Duplicate website enquiry attached' : 'Website enquiry received', detail: e.message, at: e.receivedAt, by: null })),
   ].sort((a, b) => new Date(b.at) - new Date(a.at));
-  return { ...lead, assignee: publicUser(db.users.find((u) => u.id === lead.assigneeId)), client: db.clients.find((c) => c.id === lead.clientId) || null, visits, meetings, enquiries, timeline };
+  return { ...lead, assignee: publicUser(visiblePeople(db, user).find((u) => u.id === lead.assigneeId)), client: db.clients.find((c) => c.id === lead.clientId) || null, visits, meetings, enquiries, timeline };
 };
 route('GET', '/leads', ({ db, user, query, assert }) => {
   assert('leads', 'view'); let list = applyFilters(scopedLeads(db, user), query, ['stage', 'assigneeId', 'source', 'sourceMeta.websiteId']);
@@ -292,7 +329,7 @@ const clientDetail = (db, user, c) => {
     ...meetings.map((m) => ({ id: m.id, kind: 'meeting', title: `Meeting: ${m.title}`, detail: m.notes, at: m.start, by: m.organizerId, link: `/meetings?open=${m.id}` })),
     ...enquiries.map((e) => ({ id: e.id, kind: 'enquiry', title: 'Website enquiry', detail: e.message, at: e.receivedAt, by: null })),
   ].sort((a, b) => new Date(b.at) - new Date(a.at));
-  return { ...c, owner: publicUser(db.users.find((u) => u.id === c.ownerUserId)), leads, projects, visits, meetings, timeline };
+  return { ...c, owner: publicUser(visiblePeople(db, user).find((u) => u.id === c.ownerUserId)), leads, projects, visits, meetings, timeline };
 };
 route('GET', '/clients', ({ db, user, query, assert }) => { assert('clients', 'view'); const projects = coll(db, user, 'projects'); const res = paginate(applyFilters(scopedClients(db, user), query, ['status', 'ownerUserId', 'industry']), query, { searchKeys: ['name', 'company', 'phone', 'email', 'city'] }); return { ...res, items: res.items.map((c) => ({ ...c, ownerName: userName(db, c.ownerUserId), projectCount: projects.filter((p) => p.clientId === c.id).length })) }; });
 route('POST', '/clients', ({ db, user, body, assert, uid, iso, log }) => { assert('clients', 'create'); requireFields(body, ['name']); const c = { id: uid('c'), companyId: user.companyId, name: body.name, company: body.company || '', industry: body.industry || '', address: body.address || '', city: body.city || '', lat: body.lat ?? null, lng: body.lng ?? null, phone: body.phone || '', email: body.email || '', ownerUserId: body.ownerUserId || user.id, leadId: null, status: 'active', notes: body.notes || '', contacts: [{ id: uid('ct'), name: body.name, role: 'Primary contact', phone: body.phone || '', email: body.email || '', primary: true }], interactions: [], createdAt: iso }; db.clients.unshift(c); log('client.created', 'client', c.id, c.company || c.name); return c; });

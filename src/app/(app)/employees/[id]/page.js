@@ -16,14 +16,21 @@ import { Avatar, Badge, Button, Card, ConfirmDialog, DescriptionList, ErrorState
 import { UserFormModal } from '@/components/employees/UserFormModal';
 
 export default function EmployeeDetailPage() {
-  const { id } = useParams(); const router = useRouter(); const toast = useToast(); const { can, isOwner, isManager, user, refresh } = useAuth();
+  const { id } = useParams(); const router = useRouter(); const toast = useToast(); const { can, isOwner, isManager, user, departmentName, refresh } = useAuth();
   const { data: u, loading, error, refetch } = useQuery(() => usersService.get(id), [id]);
   const [edit, setEdit] = useState(false); const [tab, setTab] = useState('leads');
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [sendingInvitation, setSendingInvitation] = useState(false);
   if (loading && !u) return <div className="space-y-4"><Skeleton className="h-16" /><Skeleton className="h-64" /></div>;
-  if (error && !u) return <ErrorState error={error} onRetry={refetch} />;
+  if (error && (!u || [403, 404].includes(error.status))) return <ErrorState error={error} onRetry={refetch} />;
+  if (u.profileOnly) return <div className="space-y-4">
+    <PageHeader back="/employees" title={u.name} subtitle={u.designation} />
+    <Card title="Profile"><DescriptionList items={[
+      ['Department', u.role === 'owner' ? 'All departments' : departmentName(u.departmentId)],
+      ['Role', labelOf(ROLES, u.role)], ['Email', u.email], ['Phone', u.phone || '—'],
+    ]} /></Card>
+  </div>;
   const p = u.performance;
   const canDelete = u.id !== user?.id && u.role !== 'owner' && can('employees', 'delete') &&
     (isOwner || (isManager && u.role === 'employee' && u.reportingManagerId === user.id));
@@ -60,7 +67,7 @@ export default function EmployeeDetailPage() {
   }
   return <div className="space-y-6">
     <PageHeader back="/employees" title={<span className="flex items-center gap-3"><Avatar name={u.name} color={u.avatarColor} size="lg" />{u.name}</span>} badge={<><Badge color={{ owner: 'violet', manager: 'blue', employee: 'slate' }[u.role]}>{labelOf(ROLES, u.role)}</Badge><StatusBadge list={USER_STATUSES} value={u.status} />{u.mustChangePassword && <Badge color="amber">First sign-in pending</Badge>}</>} subtitle={<span className="flex flex-wrap gap-x-3">{u.designation}<a href={`mailto:${u.email}`} className="inline-flex items-center gap-1"><Mail className="h-3.5 w-3.5" />{u.email}</a>{u.phone && <a href={`tel:${u.phone}`} className="inline-flex items-center gap-1"><Phone className="h-3.5 w-3.5" />{u.phone}</a>}</span>}
-      actions={<>{can('employees', 'edit') && u.role !== 'owner' && <><Button variant="secondary" icon={Pencil} onClick={() => setEdit(true)}>Edit</Button><Button variant={u.status === 'active' ? 'danger' : 'success'} icon={u.status === 'active' ? UserX : UserCheck} onClick={toggle}>{u.status === 'active' ? 'Deactivate' : 'Activate'}</Button></>}{canResend && <Button variant="secondary" icon={Mail} loading={sendingInvitation} onClick={resendInvitation}>Resend invitation</Button>}{canDelete && <Button variant="danger" icon={Trash2} onClick={() => setConfirmDelete(true)}>Delete employee</Button>}</>} />
+      actions={<>{can('employees', 'edit') && u.role !== 'owner' && (isOwner || (u.role === 'employee' && u.reportingManagerId === user.id)) && <><Button variant="secondary" icon={Pencil} onClick={() => setEdit(true)}>Edit</Button><Button variant={u.status === 'active' ? 'danger' : 'success'} icon={u.status === 'active' ? UserX : UserCheck} onClick={toggle}>{u.status === 'active' ? 'Deactivate' : 'Activate'}</Button></>}{canResend && <Button variant="secondary" icon={Mail} loading={sendingInvitation} onClick={resendInvitation}>Resend invitation</Button>}{canDelete && <Button variant="danger" icon={Trash2} onClick={() => setConfirmDelete(true)}>Delete employee</Button>}</>} />
     <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
       <StatCard label="Tasks completed on time" value={`${p.tasksOnTime}/${p.tasksDone}`} hint={`${pct(p.tasksOnTime, p.tasksDone)}% on time`} icon={CheckSquare} tone="emerald" />
       <StatCard label="Delayed tasks" value={p.tasksDelayed} icon={CheckSquare} tone={p.tasksDelayed ? 'rose' : 'slate'} hint={`${p.tasksTotal} total tasks`} />
@@ -69,7 +76,7 @@ export default function EmployeeDetailPage() {
     </div>
     <div className="grid gap-6 lg:grid-cols-3">
       <Card title="Performance overview" className="lg:col-span-2"><div className="h-64"><ResponsiveContainer width="100%" height="100%"><BarChart data={chart} margin={{ left: -10 }}><XAxis dataKey="name" tick={{ fontSize: 10, fill: "var(--muted)" }} interval={0} axisLine={false} tickLine={false} /><YAxis allowDecimals={false} tick={{ fontSize: 11, fill: "var(--muted)" }} axisLine={false} tickLine={false} /><Tooltip content={<ChartTooltip />} cursor={{ fill: "var(--hover)" }} /><Bar dataKey="value" name="Count" fill="#7F9FD6" radius={[8, 8, 0, 0]} /></BarChart></ResponsiveContainer></div></Card>
-      <Card title="Profile"><DescriptionList className="sm:grid-cols-1" items={[['Reports to', u.manager ? <Link key="m" href={`/employees/${u.manager.id}`} className="text-indigo-600 hover:underline">{u.manager.name}</Link> : '—'], u.reports?.length > 0 && ['Direct reports', u.reports.map((r) => r.name).join(', ')], ['Joined', fmtDate(u.createdAt)], ['Tracking consent', u.consentAcceptedAt ? fmtDateTime(u.consentAcceptedAt) : 'Not accepted']]} /></Card>
+      <Card title="Profile"><DescriptionList className="sm:grid-cols-1" items={[['Department', u.role === 'owner' ? 'All departments' : departmentName(u.departmentId)], ['Reports to', u.manager ? <Link key="m" href={`/employees/${u.manager.id}`} className="text-indigo-600 hover:underline">{u.manager.name}</Link> : '—'], u.reports?.length > 0 && ['Direct reports', u.reports.map((r) => r.name).join(', ')], ['Joined', fmtDate(u.createdAt)], ['Tracking consent', u.consentAcceptedAt ? fmtDateTime(u.consentAcceptedAt) : 'Not accepted']]} /></Card>
     </div>
     <Card dense padded={false}>
       <Tabs className="px-4" value={tab} onChange={setTab} tabs={[{ key: 'leads', label: 'Assigned leads', count: u.leads.length }, { key: 'tasks', label: 'Tasks', count: u.tasks.length }, { key: 'visits', label: 'Visits', count: u.visits.length }]} />

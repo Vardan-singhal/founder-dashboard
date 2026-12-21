@@ -8,7 +8,7 @@ export const SEED_VERSION = 9;
 export function emptyWorkspace() {
   return {
     version: SEED_VERSION,
-    companies: [], users: [], websites: [], leads: [], enquiries: [], submissions: [],
+    companies: [], departments: [], users: [], websites: [], leads: [], enquiries: [], submissions: [],
     clients: [], projects: [], tasks: [], meetings: [], visits: [], shifts: [], pings: [],
     notifications: [], activities: [], workspaceConfig: {}, passwords: {},
   };

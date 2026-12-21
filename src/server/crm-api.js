@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { emptyWorkspace } from '@/mock/seed';
 import { ApiError, executeRoute } from '@/mock';
 import { inTeam, scopedClients, scopedLeads, scopedMeetings, scopedProjects, scopedTasks, scopedVisits } from '@/mock/handlers.core';
+import { ensureDepartments, meetingAttendeeIds } from '@/mock/departments';
 import { crmCollections, runWorkspaceRequest } from './crm-store';
 import { readBillingEmail, sendBillingPdf } from './billing-email';
 import {
@@ -84,11 +85,15 @@ async function readBody(request, publicEnquiry) {
 
 function validateLinks(state, user, path, body) {
   if (/^\/(projects|tasks|meetings|visits|clients|leads)(?:\/|$)/.test(path)) {
-    for (const id of [body.assigneeId, body.employeeId, body.managerId, body.ownerUserId, ...teamList(body.memberIds), ...teamList(body.attendeeIds)]) {
+    for (const id of [body.assigneeId, body.employeeId, body.managerId, body.ownerUserId, ...teamList(body.memberIds)]) {
       if (id == null || id === '') continue;
       if (!state.users.some((member) => member.id === id && member.status === 'active') || !inTeam(state, user, id)) {
         throw new ApiError(403, 'Assignments must use active members of your team.');
       }
+    }
+    if (path.startsWith('/meetings') && body.attendeeIds !== undefined) {
+      const allowed = meetingAttendeeIds(state, user);
+      if (teamList(body.attendeeIds).some((id) => !allowed.has(id))) throw new ApiError(403, 'Meeting attendees must be active members of your department or the owner.');
     }
     const readScope = { leadId: scopedLeads, clientId: scopedClients, projectId: scopedProjects };
     for (const [key, read] of Object.entries(readScope)) {
@@ -167,6 +172,7 @@ async function authenticated(request, { workspaces, sessions, limits }, path, qu
   if (!session) throw expired();
   const workspace = await workspaces.findOne({ _id: session.companyId });
   const outcome = await runWorkspaceRequest(workspaces, workspace, async (state, revision) => {
+    ensureDepartments(state);
     const user = state.users.find((member) => member.id === session.userId && member.status === 'active');
     const current = user && state.passwords[user.id];
     if (!current || digest(current) !== session.credential) throw expired();

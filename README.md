@@ -101,6 +101,8 @@ The built-in API uses an HTTP-only session cookie. An owner can reset a staff pa
 
 In live mode, creating staff sends a welcome email through the configured SMTP account. Staff sign in with their email address and a temporary password, set a new password, then sign in again. Temporary passwords expire after 24 hours. Use **Resend invitation** on the staff profile to replace an expired or undelivered invitation. Set the optional server variable `CRM_PUBLIC_URL` if emails should use a specific public hostname.
 
+Owners can create, rename and delete empty departments in **Departments**, and select a department when adding or editing staff. Existing staff without a department are grouped by their reporting manager, with General for unassigned staff. Staff directories and meeting attendee choices are limited to the viewer's department and the owner. Owners can invite staff from any department. Reporting assignments and employee management retain their role-based permissions.
+
 ## 5. PWA
 
 `public/manifest.json` (standalone, icons 192/512/maskable, shortcuts), `public/sw.js` (app-shell cache, network-first navigation with `offline.html` fallback, API calls never cached), registered in production from `src/components/Providers.js`. An "Install app" button appears in the sidebar when the browser offers installation. Shift tracking and the offline queue work only while the app is open — this is stated on the consent and shift screens.

@@ -92,9 +92,11 @@ Ping: `id, companyId, userId, shiftId, lat, lng, accuracy, at`. Pings are accept
 | Method | Path | Notes |
 |---|---|---|
 | GET | /users | Scoped list. Filters `role, status, reportingManagerId, q`. |
-| GET | /users/directory | Lightweight list of all company users `{ id, name, role, reportingManagerId, status, avatarColor, designation, email, phone }` (used for names everywhere). |
+| GET | /users/directory | Owner sees all workspace users. Staff see their own department and the owner. Includes `departmentId` on staff records. |
 | POST | /users | `{ name, email, phone?, role (manager|employee), designation?, reportingManagerId?, password? }`. Owner may create managers/employees; manager only employees (auto reportingManagerId = manager). Notifies the new user. |
 | POST | /users/:id/resend-invitation | Live API only. Replace and email a pending staff member's temporary password. Returns `{ id, invitationStatus }`. |
+
+Departments are workspace records with `id`, `companyId`, and `name`. Use `GET /departments` to see available departments, and owner-only `POST /departments`, `PATCH /departments/:id`, and `DELETE /departments/:id` to manage them. Staff creation and editing accept `departmentId`. Managers create employees in their own department. Meeting invitations can include the owner and any active member of the creator's department. Owners can invite staff across departments.
 | GET | /users/:id | User + `manager, reports[], leads[], tasks[], visits[], performance` |
 | GET | /users/:id/performance?from&to | `{ tasksTotal, tasksDone, tasksOnTime, tasksDelayed, leadsTotal, leadsWon, leadsLost, conversionRate, visitsPlanned, visitsCompleted, visitsMissed, avgTimeOnSiteMin }` |
 | PATCH | /users/:id | `{ name?, phone?, designation?, reportingManagerId?, email?, role? (owner only) }` |

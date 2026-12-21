@@ -1,6 +1,7 @@
 export { api, HttpError, isNetworkError, getToken, setToken } from './http';
 export { authService } from './auth';
 export { usersService } from './users';
+export { departmentsService } from './departments';
 export { leadsService } from './leads';
 export { enquiriesService } from './enquiries';
 export { integrationsService } from './integrations';
