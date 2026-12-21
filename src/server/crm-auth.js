@@ -18,8 +18,8 @@ export function emailAddress(value) {
 }
 
 export async function hashPassword(password) {
-  if (typeof password !== 'string' || password.length < 12 || Buffer.byteLength(password) > 256) {
-    throw new ApiError(422, 'Use a password of at least 12 characters and at most 256 bytes.');
+  if (typeof password !== 'string' || password.length < 8 || Buffer.byteLength(password) > 256) {
+    throw new ApiError(422, 'Use a password of at least 8 characters and at most 256 bytes.');
   }
   const salt = randomBytes(16).toString('hex');
   const hash = await deriveKey(password, salt, 64, scryptOptions);

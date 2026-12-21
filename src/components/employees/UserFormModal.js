@@ -16,7 +16,7 @@ export function UserFormModal({ open, onClose, user: edit, onSaved }) {
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
   const managers = directory.filter((u) => u.role === 'manager' && u.status === 'active');
   const canSetPassword = !edit || (USE_COOKIE_SESSION && isOwner && edit.role !== 'owner');
-  const invalidPassword = USE_COOKIE_SESSION && f.password && f.password.length < 12;
+  const invalidPassword = USE_COOKIE_SESSION && f.password && f.password.length < 8;
   async function saveUser() {
     setBusy(true);
     try {
@@ -47,7 +47,7 @@ export function UserFormModal({ open, onClose, user: edit, onSaved }) {
       <Field label="Designation"><Input value={f.designation} onChange={set('designation')} placeholder="e.g. Sales Executive" /></Field>
       <Field label="Role" hint={isOwner ? 'Owner can create managers and employees' : 'Managers can only create employees'}><Select value={f.role} onChange={set('role')} options={ROLES.filter((r) => r.value !== 'owner' && (isOwner || r.value === 'employee'))} disabled={!!edit && !isOwner} /></Field>
       {f.role === 'employee' && <Field label="Reporting manager"><Select value={f.reportingManagerId} onChange={set('reportingManagerId')} placeholder="None" options={managers.map((m) => ({ value: m.id, label: m.name }))} disabled={!isOwner} /></Field>}
-      {canSetPassword && <Field label={edit ? 'New password' : 'Temporary password'} hint={USE_COOKIE_SESSION ? (edit ? 'Leave blank to keep the current password. Use at least 12 characters to reset it.' : 'Leave blank to generate one. The welcome email includes the temporary password.') : 'Leave blank for password123'} className="sm:col-span-2"><Input type="password" autoComplete="new-password" value={f.password} onChange={set('password')} /></Field>}
+      {canSetPassword && <Field label={edit ? 'New password' : 'Temporary password'} hint={USE_COOKIE_SESSION ? (edit ? 'Leave blank to keep the current password. Use at least 8 characters to reset it.' : 'Use at least 8 characters, or leave blank to generate one for the welcome email.') : 'Leave blank for password123'} className="sm:col-span-2"><Input type="password" autoComplete="new-password" value={f.password} onChange={set('password')} /></Field>}
     </div>
   </Modal>;
 }

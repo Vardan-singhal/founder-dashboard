@@ -4,7 +4,6 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/context/ToastContext';
-import { USE_COOKIE_SESSION } from '@/lib/config';
 import { Button, Card, Field, Input } from '@/components/ui';
 
 export default function RegisterPage() {
@@ -15,7 +14,7 @@ export default function RegisterPage() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
-  const minimumPasswordLength = USE_COOKIE_SESSION ? 12 : 8;
+  const minimumPasswordLength = 8;
 
   const submit = async (e) => {
     e.preventDefault();

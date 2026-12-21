@@ -67,8 +67,8 @@ export default function FirstPasswordPage() {
         <Field label="Temporary password" required>
           <Input type="password" aria-label="Temporary password" autoComplete="current-password" required value={form.currentPassword} onChange={changeField('currentPassword')} />
         </Field>
-        <Field label="New password" hint="Use at least 12 characters." required>
-          <Input type="password" aria-label="New password" autoComplete="new-password" required minLength={12} value={form.newPassword} onChange={changeField('newPassword')} />
+        <Field label="New password" hint="Use at least 8 characters." required>
+          <Input type="password" aria-label="New password" autoComplete="new-password" required minLength={8} value={form.newPassword} onChange={changeField('newPassword')} />
         </Field>
         <Field label="Confirm new password" required>
           <Input type="password" aria-label="Confirm new password" autoComplete="new-password" required value={form.confirmation} onChange={changeField('confirmation')} />
