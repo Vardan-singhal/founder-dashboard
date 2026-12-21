@@ -48,7 +48,8 @@ export function AuthProvider({ children }) {
     userName: (id) => state.directory.find((u) => u.id === id)?.name || (id ? 'Unknown' : '—'),
     userById: (id) => state.directory.find((u) => u.id === id) || null,
     departmentName: (id) => state.departments.find((department) => department.id === id)?.name || '—',
-    meetingAttendees: () => state.directory.filter((person) => person.status === 'active'),
+    meetingAttendees: (departmentId) => state.directory.filter((person) => person.status === 'active' &&
+      (!departmentId || person.role === 'owner' || person.departmentId === departmentId)),
     teamMembers: () => { const u = state.user; if (!u) return []; const act = state.directory.filter((x) => x.status === 'active'); if (u.role === 'owner') return act; if (u.role === 'manager') return act.filter((x) => x.id === u.id || x.reportingManagerId === u.id); return act.filter((x) => x.id === u.id); },
     assignableUsers: () => { const u = state.user; if (!u) return []; const act = state.directory.filter((x) => x.status === 'active' && x.role !== 'owner'); if (u.role === 'owner') return act; if (u.role === 'manager') return act.filter((x) => x.reportingManagerId === u.id || x.id === u.id); return act.filter((x) => x.id === u.id); },
   }), [state, load]);

@@ -35,6 +35,9 @@ route('DELETE', '/departments/:id', ({ db, user, params, log }) => {
   if (coll(db, user, 'users').some((member) => member.departmentId === department.id)) {
     throw new ApiError(409, 'Move its staff to another department before deleting it.');
   }
+  if (coll(db, user, 'meetings').some((meeting) => meeting.departmentId === department.id)) {
+    throw new ApiError(409, 'Move its meetings to another department before deleting it.');
+  }
   if (coll(db, user, 'departments').length === 1) throw new ApiError(409, 'Keep at least one department in the workspace.');
   db.departments = db.departments.filter((entry) => entry.id !== department.id);
   log('department.deleted', 'department', department.id, department.name);

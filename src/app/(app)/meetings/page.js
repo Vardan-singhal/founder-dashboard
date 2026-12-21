@@ -51,25 +51,39 @@ function Meetings() {
 }
 
 function MeetingFormModal({ open, onClose, meeting, defaults = {}, onSaved }) {
-  const { meetingAttendees } = useAuth();
+  const { meetingAttendees, departments, isOwner, user } = useAuth();
   const toast = useToast(); const [busy, setBusy] = useState(false);
-  const empty = { title: '', leadId: '', clientId: '', projectId: '', start: '', end: '', mode: 'in_person', location: '', attendeeIds: [], reminderMinutes: 30, notes: '' };
+  const empty = { title: '', departmentId: isOwner ? '' : user.departmentId || '', leadId: '', clientId: '', projectId: '', start: '', end: '', mode: 'in_person', location: '', attendeeIds: [], reminderMinutes: 30, notes: '' };
   const [f, setF] = useState(empty);
   useEffect(() => { if (!open) return; const start = defaults.start ? new Date(defaults.start) : addMinutes(new Date(), 60 - (new Date().getMinutes() % 30)); setF(meeting ? { ...empty, ...Object.fromEntries(Object.keys(empty).map((k) => [k, meeting[k] ?? empty[k]])), start: toInputDateTime(meeting.start), end: toInputDateTime(meeting.end) } : { ...empty, leadId: defaults.leadId || '', clientId: defaults.clientId || '', projectId: defaults.projectId || '', start: toInputDateTime(start), end: toInputDateTime(addMinutes(start, 45)) }); // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, meeting]);
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
-  return <Modal open={open} onClose={onClose} title={meeting ? 'Edit meeting' : 'Schedule meeting'} size="lg" footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button loading={busy} disabled={!f.title.trim() || !f.start || !f.end} onClick={async () => { setBusy(true); try { const allowed = new Set(meetingAttendees().map((person) => person.id)); const payload = { ...f, attendeeIds: f.attendeeIds.filter((id) => allowed.has(id)), start: new Date(f.start).toISOString(), end: new Date(f.end).toISOString(), leadId: f.leadId || null, clientId: f.clientId || null, projectId: f.projectId || null, reminderMinutes: Number(f.reminderMinutes) }; meeting ? await meetingsService.update(meeting.id, payload) : await meetingsService.create(payload); toast.success(meeting ? 'Meeting updated' : 'Meeting scheduled'); onSaved?.(); onClose(); } catch (e) { toast.error(e); } finally { setBusy(false); } }}>{meeting ? 'Save' : 'Schedule'}</Button></>}>
+  const selectedDepartment = meeting && !isOwner ? meeting.departmentId || '' : f.departmentId;
+  const departmentOptions = [
+    ...(isOwner || (meeting && !selectedDepartment) ? [{ value: '', label: 'All departments' }] : []),
+    ...departments.map((department) => ({ value: department.id, label: department.name })),
+  ];
+  if (selectedDepartment && !departmentOptions.some((option) => option.value === selectedDepartment)) {
+    departmentOptions.push({ value: selectedDepartment, label: meeting?.departmentName || 'Assigned department' });
+  }
+  function changeDepartment(event) {
+    const departmentId = event.target.value;
+    const allowed = new Set(meetingAttendees(departmentId).map((person) => person.id));
+    setF((current) => ({ ...current, departmentId, attendeeIds: current.attendeeIds.filter((id) => allowed.has(id)) }));
+  }
+  return <Modal open={open} onClose={onClose} title={meeting ? 'Edit meeting' : 'Schedule meeting'} size="lg" footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button loading={busy} disabled={!f.title.trim() || !f.start || !f.end} onClick={async () => { setBusy(true); try { const allowed = new Set(meetingAttendees(selectedDepartment).map((person) => person.id)); const payload = { ...f, departmentId: selectedDepartment || null, attendeeIds: f.attendeeIds.filter((id) => allowed.has(id)), start: new Date(f.start).toISOString(), end: new Date(f.end).toISOString(), leadId: f.leadId || null, clientId: f.clientId || null, projectId: f.projectId || null, reminderMinutes: Number(f.reminderMinutes) }; meeting ? await meetingsService.update(meeting.id, payload) : await meetingsService.create(payload); toast.success(meeting ? 'Meeting updated' : 'Meeting scheduled'); onSaved?.(); onClose(); } catch (e) { toast.error(e); } finally { setBusy(false); } }}>{meeting ? 'Save' : 'Schedule'}</Button></>}>
     <div className="grid gap-4 sm:grid-cols-2">
       <Field label="Title" required className="sm:col-span-2"><Input autoFocus value={f.title} onChange={set('title')} /></Field>
       <Field label="Starts" required><Input type="datetime-local" value={f.start} onChange={(e) => setF({ ...f, start: e.target.value, end: f.end && new Date(f.end) > new Date(e.target.value) ? f.end : toInputDateTime(addMinutes(new Date(e.target.value), 45)) })} /></Field>
       <Field label="Ends" required><Input type="datetime-local" value={f.end} onChange={set('end')} /></Field>
       <Field label="Mode"><Select value={f.mode} onChange={set('mode')} options={MEETING_MODES} /></Field>
       <Field label="Location / link"><Input value={f.location} onChange={set('location')} /></Field>
+      <Field label="Department" className="sm:col-span-2"><Select value={selectedDepartment} onChange={changeDepartment} options={departmentOptions} disabled={!isOwner} /></Field>
       <Field label="Linked lead"><LeadSelect value={f.leadId} onChange={(v) => setF({ ...f, leadId: v || '' })} placeholder="None" /></Field>
       <Field label="Linked client"><ClientSelect value={f.clientId} onChange={(v) => setF({ ...f, clientId: v || '' })} placeholder="None" /></Field>
       <Field label="Linked project"><ProjectSelect value={f.projectId} onChange={(v) => setF({ ...f, projectId: v || '' })} placeholder="None" /></Field>
       <Field label="Reminder"><Select value={f.reminderMinutes} onChange={set('reminderMinutes')} options={[{ value: 10, label: '10 minutes before' }, { value: 30, label: '30 minutes before' }, { value: 60, label: '1 hour before' }, { value: 1440, label: '1 day before' }]} /></Field>
-      <Field label="Attendees" hint="Select the owner or active members of your department." className="sm:col-span-2"><UserMultiSelect meeting value={f.attendeeIds} onChange={(v) => setF({ ...f, attendeeIds: v })} /></Field>
+      <Field label="Attendees" hint="Select the owner or active members of the selected department." className="sm:col-span-2"><UserMultiSelect meeting departmentId={selectedDepartment} value={f.attendeeIds} onChange={(v) => setF({ ...f, attendeeIds: v })} /></Field>
       <Field label="Agenda / notes" className="sm:col-span-2"><Textarea value={f.notes} onChange={set('notes')} /></Field>
     </div>
   </Modal>;
@@ -84,7 +98,7 @@ function MeetingDrawer({ meetingId, onClose, onChanged, onEdit }) {
   const canEdit = can('meetings', 'edit') && m && (m.organizerId === user.id || m.attendeeIds.includes(user.id) || user.role !== 'employee');
   return <Drawer open={!!meetingId} onClose={onClose} title={m?.title || 'Meeting'} subtitle={m && <span className="flex items-center gap-2"><StatusBadge list={MEETING_STATUSES} value={m.status} /><span className="text-xs">{fmtDateTime(m.start)} – {fmtTime(m.end)}</span></span>} footer={m && <>{canEdit && <Button variant="ghost" icon={Pencil} onClick={() => onEdit(m)}>Edit</Button>}{can('meetings', 'delete') && <Button variant="ghost" icon={Trash2} className="text-rose-600" onClick={() => setDel(true)}>Delete</Button>}<span className="flex-1" />{canEdit && m.status === 'scheduled' && <><Button variant="secondary" loading={busy} onClick={() => act(() => meetingsService.setStatus(m.id, 'cancelled', notes), 'Meeting cancelled')}>Cancel meeting</Button><Button variant="success" icon={CheckCircle2} loading={busy} onClick={() => act(() => meetingsService.setStatus(m.id, 'completed', notes), 'Marked completed')}>Mark completed</Button></>}</>}>
     {loading && !m ? <Skeleton className="h-64" /> : error && !m ? <ErrorState error={error} onRetry={refetch} /> : m && <div className="space-y-6">
-      <DescriptionList items={[['Mode', labelOf(MEETING_MODES, m.mode)], ['Location', m.location || '—'], ['Organizer', m.organizerName], ['Reminder', `${m.reminderMinutes} min before`], m.leadName && ['Lead', <Link key="l" href={`/leads/${m.leadId}`} className="text-[var(--link)] hover:underline">{m.leadName}</Link>], m.clientName && ['Client', <Link key="c" href={`/clients/${m.clientId}`} className="text-[var(--link)] hover:underline">{m.clientName}</Link>], m.projectName && ['Project', <Link key="p" href={`/projects/${m.projectId}`} className="text-[var(--link)] hover:underline">{m.projectName}</Link>]]} />
+      <DescriptionList items={[['Department', m.departmentName || 'All departments'], ['Mode', labelOf(MEETING_MODES, m.mode)], ['Location', m.location || '—'], ['Organizer', m.organizerName], ['Reminder', `${m.reminderMinutes} min before`], m.leadName && ['Lead', <Link key="l" href={`/leads/${m.leadId}`} className="text-[var(--link)] hover:underline">{m.leadName}</Link>], m.clientName && ['Client', <Link key="c" href={`/clients/${m.clientId}`} className="text-[var(--link)] hover:underline">{m.clientName}</Link>], m.projectName && ['Project', <Link key="p" href={`/projects/${m.projectId}`} className="text-[var(--link)] hover:underline">{m.projectName}</Link>]]} />
       <div><p className="mb-2 text-xs font-medium uppercase tracking-wide text-slate-500">Attendees</p><div className="flex flex-wrap gap-2">{m.attendees.map((a) => <span key={a.id} className="inline-flex items-center gap-1.5 rounded-full bg-slate-100 py-1 pl-1 pr-3 text-xs dark:bg-slate-700"><Avatar name={a.name} color={a.avatarColor} size="xs" />{a.name}</span>)}</div></div>
       <Field label="Notes / minutes"><Textarea value={notes} onChange={(e) => setNotes(e.target.value)} disabled={!canEdit} />{canEdit && notes !== (m.notes || '') && <Button size="sm" className="mt-2" loading={busy} onClick={() => act(() => meetingsService.update(m.id, { notes }), 'Notes saved')}>Save notes</Button>}</Field>
       <div><p className="mb-2 flex items-center gap-2 text-xs font-medium uppercase tracking-wide text-slate-500"><ListTodo className="h-3.5 w-3.5" /> Action items</p>

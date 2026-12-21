@@ -29,6 +29,7 @@ export function visiblePeople(db, viewer) {
       (viewer.departmentId && person.departmentId === viewer.departmentId)));
 }
 
-export function meetingAttendeeIds(db, viewer) {
-  return new Set(visiblePeople(db, viewer).filter((person) => person.status === 'active').map((person) => person.id));
+export function meetingAttendeeIds(db, viewer, departmentId = null) {
+  return new Set(visiblePeople(db, viewer).filter((person) => person.status === 'active' &&
+    (!departmentId || person.role === 'owner' || person.departmentId === departmentId)).map((person) => person.id));
 }
