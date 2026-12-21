@@ -27,6 +27,15 @@ const LAST = ['Shah', 'Bhosale', 'Agarwal', 'Jadhav', 'Iyer', 'Kadam', 'Gupta', 
 const COMPANIES = ['Trident Dental Clinic', 'Brewhouse Cafe', 'Zenith Coworks', 'Lotus Wellness Spa', 'Apex Law Associates', 'Bloom Preschool', 'Urban Fitness Studio', 'Sapphire Jewellers', 'Nirvana Salon', 'Meridian Consultants', 'GreenLeaf Organics', 'Pixel Studio Pvt Ltd', 'Harmony Diagnostics', 'SkyBridge Logistics', 'Crescent Bakers', 'Vertex Chartered Accountants', 'Orchid Boutique Hotel', 'Infinity Tech Labs', 'Riverside Restaurant', 'Prime Realty', 'Nova Pharmacy', 'Elevate Academy', 'Summit Architects', 'Pearl Optics', 'Fusion Eatery', 'Stellar Insurance Brokers', 'Maple Pediatrics', 'Quantum Coaching Classes', 'Ivory Interiors Showroom', 'Bluewater Pools', 'Golden Grain Foods', 'Kinetic Physio Centre', 'Aroma Tea House', 'Cobalt Advertising', 'Everest Travels', 'Silverline Printers', 'Oakwood Furniture', 'Radiant Skin Clinic', 'Metro Auto Care', 'Pinnacle HR Services', 'Lumen Lighting Co', 'Terra Landscapes', 'Clover Daycare', 'Atlas Sports Arena'];
 const MESSAGES = ['We are opening a new branch and need a complete interior fit-out. Please share your process and timelines.', 'Looking for annual facility maintenance for our office (approx 4,000 sq ft).', 'Need a quote for reception and workstation redesign.', 'Interested in your modular office package shown on the website.', 'Our clinic needs renovation within 6 weeks. Can someone visit this week?', 'Want deep cleaning + pest control contract for 2 floors.', 'Please call back regarding cafe interior design.', 'Need false ceiling and lighting work for a 1,200 sq ft showroom.', 'Requesting a site survey for our new coworking space.', 'We saw your Hinjewadi project. Need similar for our Baner office.', 'Looking for turnkey interiors for a boutique hotel lobby.', 'Need a proposal for school classroom furniture and painting.'];
 
+export function defaultPermissions() {
+  const perm = (list) => Object.fromEntries(MODULES.map((m) => [m.key, Object.fromEntries(ACTIONS.map((a) => [a, !!list[m.key]?.includes(a)]))]));
+  return {
+    owner: perm(Object.fromEntries(MODULES.map((m) => [m.key, ACTIONS]))),
+    manager: perm({ dashboard: ['view'], leads: ACTIONS, enquiries: ['view', 'create', 'assign'], clients: ['view', 'create', 'edit'], invoices: ['view', 'create'], quotations: ['view', 'create'], projects: ['view', 'create', 'edit', 'assign'], tasks: ACTIONS, meetings: ACTIONS, visits: ACTIONS, tracking: ['view'], employees: ['view', 'create', 'edit'], action_centre: ['view'], reports: ['view'], activity: ['view'], settings: ['view'] }),
+    employee: perm({ dashboard: ['view'], leads: ['view', 'create', 'edit'], enquiries: ['view'], clients: ['view'], projects: ['view'], tasks: ['view', 'create', 'edit'], meetings: ['view', 'create', 'edit'], visits: ['view', 'edit'], tracking: ['view'], action_centre: ['view'], settings: ['view'] }),
+  };
+}
+
 export function buildSeed(now = new Date()) {
   const r = rng(42);
   const pick = (arr) => arr[Math.floor(r() * arr.length)];
@@ -104,7 +113,7 @@ export function buildSeed(now = new Date()) {
     raw: { form: i % 3 ? 'contact_form' : 'quote_form', fields: { full_name: l.name, phone: l.phone, email: l.email, message: MESSAGES[i % MESSAGES.length], area_sqft: 800 + i * 350 }, utm_source: l.sourceMeta.campaign.split('_')[0], user_agent: 'Mozilla/5.0 (Linux; Android 14) Chrome/124', ip: `103.21.${i + 10}.44` },
   }));
   enquiries.unshift({ id: 'e13', companyId: CO, websiteId: 'w1', name: dupLead.name, phone: dupLead.phone, email: dupLead.email, message: 'Any update on our requirement? Please call.', pageUrl: 'https://nexorainteriors.in/contact', campaign: 'organic', tags: ['organic', 'contact_form'], receivedAt: ago(0, 95), leadId: dupLead.id, status: 'attached_duplicate', duplicateOfLeadId: dupLead.id, raw: { form: 'contact_form', fields: { full_name: dupLead.name, phone: dupLead.phone, message: 'Any update on our requirement? Please call.' }, ip: '103.21.77.12' } });
-  const submissions = enquiries.map((e) => ({ id: `sub_${e.id}`, websiteId: e.websiteId, receivedAt: e.receivedAt, status: e.status === 'attached_duplicate' ? 'duplicate' : 'accepted', enquiryId: e.id, leadId: e.leadId, payload: e.raw, source: 'form' }));
+  const submissions = enquiries.map((e) => ({ id: `sub_${e.id}`, companyId: CO, websiteId: e.websiteId, receivedAt: e.receivedAt, status: e.status === 'attached_duplicate' ? 'duplicate' : 'accepted', enquiryId: e.id, leadId: e.leadId, payload: e.raw, source: 'form' }));
 
   // ---- Clients (12) ----
   const wonLeads = leads.filter((l) => l.stage === 'won');
@@ -232,16 +241,9 @@ export function buildSeed(now = new Date()) {
   ];
 
   // ---- Permissions matrix (owner always full) ----
-  const perm = (list) => Object.fromEntries(MODULES.map((m) => [m.key, Object.fromEntries(ACTIONS.map((a) => [a, !!list[m.key]?.includes(a)]))]));
-  const ALL = ACTIONS;
-  const permissions = {
-    owner: perm(Object.fromEntries(MODULES.map((m) => [m.key, ALL]))),
-    manager: perm({ dashboard: ['view'], leads: ALL, enquiries: ['view', 'create', 'assign'], clients: ['view', 'create', 'edit'], invoices: ['view', 'create'], quotations: ['view', 'create'], projects: ['view', 'create', 'edit', 'assign'], tasks: ALL, meetings: ALL, visits: ALL, tracking: ['view'], employees: ['view', 'create', 'edit'], action_centre: ['view'], reports: ['view'], activity: ['view'], settings: ['view'] }),
-    employee: perm({ dashboard: ['view'], leads: ['view', 'create', 'edit'], enquiries: ['view'], clients: ['view'], projects: ['view'], tasks: ['view', 'create', 'edit'], meetings: ['view', 'create', 'edit'], visits: ['view', 'edit'], tracking: ['view'], action_centre: ['view'], settings: ['view'] }),
-  };
-
   return {
     version: SEED_VERSION, seededAt: iso(now), companies: [company], users, websites, leads, enquiries, submissions, clients, projects, tasks, meetings, visits, shifts, pings: [...pings, ...yPings], notifications, activities,
-    settings: { ...DEFAULT_SETTINGS, assignment: { mode: 'manual', userIds: ['u4', 'u5', 'u6'], cursor: 0 } }, permissions, passwords: Object.fromEntries(users.map((u) => [u.id, 'password123'])),
+    workspaceConfig: { [CO]: { settings: { ...DEFAULT_SETTINGS, assignment: { mode: 'manual', userIds: ['u4', 'u5', 'u6'], cursor: 0 } }, permissions: defaultPermissions() } },
+    passwords: Object.fromEntries(users.map((u) => [u.id, 'password123'])),
   };
 }

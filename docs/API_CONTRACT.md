@@ -99,6 +99,10 @@ Ping: `id, companyId, userId, shiftId, lat, lng, accuracy, at`. Pings are accept
 | PATCH | /users/:id | `{ name?, phone?, designation?, reportingManagerId?, email?, role? (owner only) }` |
 | POST | /users/:id/status | `{ status: active|inactive }` (owner cannot be deactivated) |
 | POST | /users/bulk-status | `{ ids[], status }` → `{ updated }` |
+| DELETE | /users/:id | Permanently remove an employee or manager account and revoke its sessions. Returns `{ deleted: 1 }`. |
+| POST | /users/bulk-delete | `{ ids[] }` → `{ deleted }`. Validate the entire selection before deletion. |
+
+Employee deletion requires the Employees Delete permission. Owners may delete staff accounts. Managers with that permission may delete only their direct-report employees. Protect the owner and the current actor's account. Preserve business records and move open assignments to a remaining manager or the owner. End access to personal tracking and notifications for the removed account.
 
 ### Leads
 | Method | Path | Notes |
@@ -244,6 +248,7 @@ Ping: `id, companyId, userId, shiftId, lat, lng, accuracy, at`. Pings are accept
 | GET | /settings/permissions | Matrix |
 | PATCH | /settings/permissions | Owner only `{ manager, employee }` |
 | GET | /company · PATCH /company | Owner edits |
+| DELETE | /company | Owner only. `{ confirmation }` must exactly match the active workspace name. Permanently delete the tenant's records, accounts and settings, revoke all of its sessions, and return `{ ok: true }`. The demo implementation also returns deleted `visitIds` for browser queue cleanup. |
 | POST | /demo/reset | Mock only — do not implement in production |
 
 ## 4. Role scoping (server MUST enforce)

@@ -1,11 +1,12 @@
 'use client';
 import { Suspense, useEffect, useState } from 'react';
-import { useSearchParams } from 'next/navigation';
-import { User, Lock, Building2, Sliders, Database, RotateCcw, Download } from 'lucide-react';
+import { useRouter, useSearchParams } from 'next/navigation';
+import { User, Lock, Building2, Sliders, Database, RotateCcw, Trash2 } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/context/ToastContext';
-import { authService, settingsService } from '@/services';
-import { USE_MOCK_DATA, API_BASE_URL } from '@/lib/config';
+import { authService, settingsService, setToken } from '@/services';
+import { discardVisitQueue } from '@/services/offlineQueue';
+import { USE_MOCK_DATA, API_BASE_URL, STORAGE_KEYS } from '@/lib/config';
 import { Button, Card, ConfirmDialog, Field, Input, Tabs, Toggle, PageHeader, Badge } from '@/components/ui';
 import { UserMultiSelect } from '@/components/pickers';
 
@@ -55,5 +56,52 @@ function DataTab() {
   return <div className="grid gap-6 lg:grid-cols-2">
     <Card title="Environment"><dl className="space-y-2 text-sm"><div className="flex justify-between"><dt className="text-slate-500">Data mode</dt><dd><Badge color={USE_MOCK_DATA ? 'amber' : 'emerald'}>{USE_MOCK_DATA ? 'Mock engine (browser storage)' : 'Live backend'}</Badge></dd></div><div className="flex justify-between"><dt className="text-slate-500">API base URL</dt><dd className="font-mono text-xs">{API_BASE_URL}</dd></div></dl><p className="mt-3 text-xs text-slate-500">Switch by setting NEXT_PUBLIC_USE_MOCK_DATA=false and NEXT_PUBLIC_API_BASE_URL in .env — no screen changes needed.</p></Card>
     {USE_MOCK_DATA && <Card title="Demo data" subtitle="Restore the seeded demo company (leads, clients, projects, visits…)"><Button variant="danger" icon={RotateCcw} onClick={() => setConfirm(true)}>Reset demo data</Button><ConfirmDialog open={confirm} onClose={() => setConfirm(false)} loading={busy} title="Reset demo data?" message="All changes made in this browser will be discarded and the demo dataset re-seeded relative to the current time." confirmLabel="Reset" onConfirm={async () => { setBusy(true); try { await settingsService.resetDemo(); localStorage.removeItem('founderos_offline_queue'); toast.success('Demo data reset'); setConfirm(false); await refresh(); window.location.href = '/dashboard'; } catch (e) { toast.error(e); } finally { setBusy(false); } }} /></Card>}
+    <DeleteWorkspace />
   </div>;
+}
+
+function DeleteWorkspace() {
+  const { company, refresh } = useAuth();
+  const toast = useToast();
+  const router = useRouter();
+  const [open, setOpen] = useState(false);
+  const [confirmation, setConfirmation] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  async function remove() {
+    if (busy || confirmation !== company.name) return;
+    setBusy(true);
+    try {
+      const result = await settingsService.deleteCompany(confirmation);
+      setToken(null);
+      try {
+        localStorage.removeItem(STORAGE_KEYS.shift);
+        if (result.visitIds?.length) discardVisitQueue(result.visitIds);
+        const { deleteWorkspaceTemplates } = await import('@/lib/invoices');
+        await deleteWorkspaceTemplates(company.id);
+      } catch {
+        toast.error('The workspace was deleted, but this browser could not clear all local workspace files.');
+      }
+      toast.success('Workspace deleted');
+      await refresh();
+      router.replace('/login');
+    } catch (error) {
+      toast.error(error);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return <Card title="Delete workspace" subtitle="Permanently delete this workspace, its records, and every account in it.">
+    <Button variant="danger" icon={Trash2} onClick={() => { setConfirmation(''); setOpen(true); }}>Delete workspace</Button>
+    <ConfirmDialog open={open} onClose={() => { if (!busy) setOpen(false); }} title="Permanently delete this workspace?"
+      message="Everyone in this workspace, including you, will lose access. This action cannot be undone."
+      confirmLabel="Delete workspace" confirmDisabled={confirmation !== company.name} loading={busy} onConfirm={remove}>
+      <div className="mt-4">
+        <Field label="Type the workspace name" hint={company.name}>
+          <Input aria-label="Type the workspace name" autoComplete="off" disabled={busy} value={confirmation} onChange={(event) => setConfirmation(event.target.value)} />
+        </Field>
+      </div>
+    </ConfirmDialog>
+  </Card>;
 }

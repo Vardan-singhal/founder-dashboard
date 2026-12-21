@@ -6,5 +6,6 @@ export const settingsService = {
   updatePermissions: (matrix) => api.patch('/settings/permissions', matrix),
   company: () => api.get('/company'),
   updateCompany: (data) => api.patch('/company', data),
+  deleteCompany: (confirmation) => api.request('DELETE', '/company', { body: { confirmation } }),
   resetDemo: () => api.post('/demo/reset'),
 };

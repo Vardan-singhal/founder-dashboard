@@ -1,25 +1,87 @@
 // In-browser mock server. Behaves like the real API: persists to localStorage, paginates, filters, sorts,
 // scopes data by role, simulates latency and occasional failures. Routes are registered in ./handlers.js.
 import { STORAGE_KEYS, MOCK_DELAY, MOCK_ERROR_RATE } from '@/lib/config';
+import { DEFAULT_SETTINGS } from '@/lib/constants';
 import { uid } from '@/lib/utils';
-import { buildSeed, SEED_VERSION } from './seed';
+import { buildSeed, defaultPermissions, SEED_VERSION } from './seed';
 
 export class ApiError extends Error {
   constructor(status, message, code) { super(message); this.status = status; this.code = code || (status === 401 ? 'UNAUTHENTICATED' : status === 403 ? 'FORBIDDEN' : status === 404 ? 'NOT_FOUND' : status === 422 ? 'VALIDATION' : 'ERROR'); }
 }
 
 let db = null;
+let persisted = null;
 const routes = [];
 const isBrowser = () => typeof window !== 'undefined';
 
-export function loadDb() {
-  if (db) return db;
-  if (isBrowser()) {
-    try { const raw = localStorage.getItem(STORAGE_KEYS.db); if (raw) { const parsed = JSON.parse(raw); if (parsed.version === SEED_VERSION) { db = parsed; for (const moduleKey of ['invoices', 'quotations']) db.permissions.manager[moduleKey] ??= { view: true, create: true, edit: false, delete: false, assign: false }; return db; } } } catch { /* corrupted storage: reseed */ }
+export function workspaceConfig(database, companyId) {
+  return database.workspaceConfig[companyId] ??= {
+    settings: structuredClone(DEFAULT_SETTINGS),
+    permissions: defaultPermissions(),
+  };
+}
+
+function migrateWorkspaceData(database) {
+  if (!database.workspaceConfig) {
+    database.workspaceConfig = {};
+    const userCompanies = new Map(database.users.map((user) => [user.id, user.companyId]));
+    for (const company of database.companies) {
+      const config = workspaceConfig(database, company.id);
+      const defaults = config.permissions;
+      config.settings = { ...config.settings, ...structuredClone(database.settings) };
+      const assignment = config.settings.assignment;
+      const localIds = assignment.userIds.filter((id) => userCompanies.get(id) === company.id);
+      if (localIds.length !== assignment.userIds.length) config.settings.assignment = { ...assignment, userIds: localIds, cursor: 0 };
+      config.permissions = database.permissions ? structuredClone(database.permissions) : defaults;
+      for (const key of ['invoices', 'quotations']) config.permissions.manager[key] ??= defaults.manager[key];
+    }
+    delete database.settings;
+    delete database.permissions;
+    for (const notification of database.notifications) notification.companyId = userCompanies.get(notification.userId) ?? notification.companyId;
+    for (const activity of database.activities) activity.companyId = userCompanies.get(activity.actorId) ?? activity.companyId;
   }
+  const enquiries = new Map(database.enquiries.map((row) => [row.id, row.companyId]));
+  const websites = new Map(database.websites.map((row) => [row.id, row.companyId]));
+  database.submissions = database.submissions.filter((row) => {
+    row.companyId ??= enquiries.get(row.enquiryId) ?? websites.get(row.websiteId);
+    return Boolean(row.companyId);
+  });
+  return database;
+}
+
+export function loadDb() {
+  if (isBrowser()) {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEYS.db);
+      if (db && raw === persisted) return db;
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed.version === SEED_VERSION) {
+          persisted = raw;
+          db = migrateWorkspaceData(parsed);
+          return db;
+        }
+      }
+    } catch { /* corrupted storage: reseed */ }
+  } else if (db) return db;
   db = buildSeed(new Date()); saveDb(); return db;
 }
-export function saveDb() { if (isBrowser() && db) { try { localStorage.setItem(STORAGE_KEYS.db, JSON.stringify(db)); } catch (e) { console.warn('mock db save failed', e); } } }
+export function saveDb(required = false) {
+  if (!isBrowser() || !db) return;
+  try {
+    const raw = JSON.stringify(db);
+    if (raw !== persisted) {
+      localStorage.setItem(STORAGE_KEYS.db, raw);
+      persisted = raw;
+    }
+  } catch (error) {
+    if (required) {
+      db = null;
+      throw new ApiError(500, 'The deletion could not be saved. Please try again.');
+    }
+    console.warn('mock db save failed', error);
+  }
+}
 export function resetDb() { db = buildSeed(new Date()); saveDb(); return db; }
 
 /** route('GET', '/leads/:id', handler, { public: true }) */
@@ -73,12 +135,13 @@ export const findOr404 = (list, id, label = 'Record') => { const x = list.find((
 
 function buildCtx(database, user, params, query, body) {
   const now = new Date();
+  const config = user ? workspaceConfig(database, user.companyId) : null;
   const ctx = {
-    db: database, user, params, query, body: body || {}, now, iso: now.toISOString(), uid,
-    can(module, action) { if (!user) return false; if (user.role === 'owner') return true; return !!database.permissions?.[user.role]?.[module]?.[action]; },
+    db: database, user, config, params, query, body: body || {}, now, iso: now.toISOString(), uid,
+    can(module, action) { if (!user) return false; if (user.role === 'owner') return true; return !!config.permissions?.[user.role]?.[module]?.[action]; },
     assert(module, action) { if (!ctx.can(module, action)) throw new ApiError(403, `Your role is not allowed to ${action} ${module.replace('_', ' ')}`); },
-    notify(userIds, n) { [...new Set((Array.isArray(userIds) ? userIds : [userIds]).filter(Boolean))].forEach((userId) => { if (userId === user?.id && !n.self) return; database.notifications.unshift({ id: uid('ntf'), companyId: 'co1', userId, read: false, createdAt: ctx.iso, channel: 'in_app', ...n }); }); },
-    log(action, entityType, entityId, entityName, meta = {}) { database.activities.unshift({ id: uid('act'), companyId: 'co1', actorId: user?.id || null, actorName: user?.name || 'System', action, entityType, entityId, entityName, meta, at: ctx.iso }); },
+    notify(userIds, n) { [...new Set((Array.isArray(userIds) ? userIds : [userIds]).filter(Boolean))].forEach((userId) => { const recipient = database.users.find((entry) => entry.id === userId); if (!recipient || (user && recipient.companyId !== user.companyId) || (userId === user?.id && !n.self)) return; database.notifications.unshift({ id: uid('ntf'), companyId: recipient.companyId, userId, read: false, createdAt: ctx.iso, channel: 'in_app', ...n }); }); },
+    log(action, entityType, entityId, entityName, meta = {}) { database.activities.unshift({ id: uid('act'), companyId: user.companyId, actorId: user.id, actorName: user.name, action, entityType, entityId, entityName, meta, at: ctx.iso }); },
   };
   return ctx;
 }
@@ -87,6 +150,11 @@ function buildCtx(database, user, params, query, body) {
 export async function mockRequest(method, path, { params = {}, body, token } = {}) {
   await delay();
   if (isBrowser() && navigator.onLine === false) { const e = new Error('You are offline'); e.code = 'NETWORK'; e.status = 0; throw e; }
+  const dispatch = () => dispatchRequest(method, path, params, body, token);
+  return isBrowser() && navigator.locks ? navigator.locks.request(STORAGE_KEYS.db, dispatch) : dispatch();
+}
+
+function dispatchRequest(method, path, params, body, token) {
   const database = loadDb();
   const [pathname, qs] = path.split('?');
   const query = { ...Object.fromEntries(new URLSearchParams(qs || '')), ...Object.fromEntries(Object.entries(params).filter(([, v]) => v != null && v !== '')) };
@@ -97,6 +165,6 @@ export async function mockRequest(method, path, { params = {}, body, token } = {
   if (method === 'GET' && !m.noFail && Math.random() < MOCK_ERROR_RATE) throw new ApiError(503, 'Temporary server error (simulated). Please retry.');
   const ctx = buildCtx(database, user, m.params, query, body);
   const result = m.handler(ctx);
-  saveDb();
+  saveDb(m.persistRequired);
   return result;
 }

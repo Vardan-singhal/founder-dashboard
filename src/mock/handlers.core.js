@@ -1,5 +1,5 @@
 // Mock handlers: auth, users, leads, enquiries, integrations, clients. Mirrors docs/API_CONTRACT.md exactly.
-import { route, paginate, applyFilters, inRange, requireFields, findOr404, ApiError, resetDb } from './engine';
+import { route, paginate, applyFilters, inRange, requireFields, findOr404, ApiError, resetDb, workspaceConfig } from './engine';
 import { findDuplicateLead, nextRoundRobinAssignee, isLeadActive, computePerformance } from '@/lib/rules';
 import { LEAD_STAGES } from '@/lib/constants';
 import { avatarColors } from '@/lib/utils';
@@ -64,12 +64,86 @@ route('GET', '/users/:id/performance', ({ db, user, params, query }) => { const 
 route('PATCH', '/users/:id', ({ db, user, params, body, assert, log }) => {
   assert('employees', 'edit'); const u = assertVisible(scopedUsers(db, user), params.id, 'User');
   if (user.role !== 'owner' && (u.role !== 'employee' || body.role)) throw new ApiError(403, 'Managers can only edit their employees');
+  if (body.role === 'owner' && u.role !== 'owner') throw new ApiError(403, 'Only one owner per company');
   ['name', 'phone', 'designation', 'reportingManagerId', 'email'].forEach((k) => { if (body[k] !== undefined) u[k] = body[k]; });
   if (user.role === 'owner' && body.role && u.role !== 'owner') u.role = body.role;
   log('user.updated', 'user', u.id, u.name); return publicUser(u);
 });
 route('POST', '/users/:id/status', ({ db, user, params, body, assert, log }) => { assert('employees', 'edit'); const u = assertVisible(scopedUsers(db, user), params.id, 'User'); if (u.role === 'owner') throw new ApiError(403, 'Owner cannot be deactivated'); u.status = body.status === 'inactive' ? 'inactive' : 'active'; log(`user.${u.status === 'active' ? 'activated' : 'deactivated'}`, 'user', u.id, u.name); return publicUser(u); });
 route('POST', '/users/bulk-status', ({ db, user, body, assert, log }) => { assert('employees', 'edit'); const list = scopedUsers(db, user).filter((u) => body.ids.includes(u.id) && u.role !== 'owner'); list.forEach((u) => { u.status = body.status; log(`user.${u.status === 'active' ? 'activated' : 'deactivated'}`, 'user', u.id, u.name); }); return { updated: list.length }; });
+
+function deleteEmployees({ db, user, config, assert, log, iso }, ids) {
+  assert('employees', 'delete');
+  if (!['owner', 'manager'].includes(user.role)) throw new ApiError(403, 'Only owners and authorized managers can delete employees');
+  if (!Array.isArray(ids) || !ids.length || !ids.every((id) => typeof id === 'string' && id)) {
+    throw new ApiError(422, 'Select at least one employee to delete');
+  }
+
+  const visible = scopedUsers(db, user);
+  const employees = [...new Set(ids)].map((id) => findOr404(visible, id, 'Employee'));
+  if (employees.some((employee) => employee.id === user.id || employee.role === 'owner')) {
+    throw new ApiError(403, 'The owner and your own account cannot be deleted here');
+  }
+  if (user.role === 'manager' && employees.some((employee) => employee.role !== 'employee' || employee.reportingManagerId !== user.id)) {
+    throw new ApiError(403, 'Managers can only delete their direct-report employees');
+  }
+
+  const deleted = new Set(employees.map((employee) => employee.id));
+  const owner = coll(db, user, 'users').find((member) => member.role === 'owner');
+  const active = new Set(coll(db, user, 'users').filter((member) => member.status === 'active' && !deleted.has(member.id)).map((member) => member.id));
+  const replacements = new Map(employees.map((employee) => [employee.id, active.has(employee.reportingManagerId) ? employee.reportingManagerId : owner.id]));
+  const replace = (id) => replacements.get(id) ?? id;
+
+  for (const member of coll(db, user, 'users')) member.reportingManagerId = replace(member.reportingManagerId);
+  for (const lead of coll(db, user, 'leads')) {
+    if (isLeadActive(lead)) lead.assigneeId = replace(lead.assigneeId);
+  }
+  for (const client of coll(db, user, 'clients')) client.ownerUserId = replace(client.ownerUserId);
+  for (const project of coll(db, user, 'projects')) {
+    project.managerId = replace(project.managerId);
+    project.memberIds = project.memberIds.filter((id) => !deleted.has(id));
+  }
+  for (const task of coll(db, user, 'tasks')) {
+    if (task.status === 'done') continue;
+    if (deleted.has(task.assigneeId)) {
+      const managerId = db.projects.find((project) => project.id === task.projectId)?.managerId;
+      task.assigneeId = active.has(managerId) ? managerId : replace(task.assigneeId);
+    }
+    task.reporterId = replace(task.reporterId);
+    task.reviewerId = replace(task.reviewerId);
+  }
+  for (const meeting of coll(db, user, 'meetings')) {
+    if (meeting.status !== 'scheduled') continue;
+    meeting.organizerId = replace(meeting.organizerId);
+    meeting.attendeeIds = meeting.attendeeIds.filter((id) => !deleted.has(id));
+  }
+  for (const visit of coll(db, user, 'visits')) {
+    if (visit.status === 'planned') {
+      visit.employeeId = replace(visit.employeeId);
+      visit.assignedBy = replace(visit.assignedBy);
+    } else if (deleted.has(visit.employeeId) && ['on_the_way', 'arrived'].includes(visit.status)) {
+      Object.assign(visit, { status: 'missed', missedAt: iso, missedReason: 'Assigned employee account was deleted' });
+    }
+  }
+
+  const assignment = config.settings.assignment;
+  if (assignment.userIds.some((id) => deleted.has(id))) {
+    assignment.userIds = assignment.userIds.filter((id) => !deleted.has(id));
+    assignment.cursor = 0;
+  }
+  for (const employee of employees) {
+    delete db.passwords[employee.id];
+    log('user.deleted', 'user', employee.id, employee.name);
+  }
+  db.users = db.users.filter((member) => !deleted.has(member.id));
+  for (const key of ['notifications', 'shifts', 'pings']) {
+    db[key] = db[key].filter((record) => record.companyId !== user.companyId || !deleted.has(record.userId));
+  }
+  return { deleted: employees.length };
+}
+
+route('DELETE', '/users/:id', (ctx) => deleteEmployees(ctx, [ctx.params.id]), { persistRequired: true });
+route('POST', '/users/bulk-delete', (ctx) => deleteEmployees(ctx, ctx.body.ids), { persistRequired: true });
 
 // ---------- Leads ----------
 const assignLead = (ctx, lead, assigneeId, silent) => {
@@ -169,12 +243,13 @@ export function intakeEnquiry(ctx, { website, payload, source, actorIsSystem = t
     lead = { id: uid('l'), companyId, name: normalized.name, company: payload.company || '', phone: normalized.phone, email: normalized.email, source: source === 'manual' ? payload.source || 'website' : 'website', sourceMeta: { websiteId: website?.id || null, campaign: normalized.campaign, pageUrl: normalized.pageUrl }, stage: 'new', assigneeId: null, notes: normalized.message, lostReason: null, revisit: { flag: false, date: null }, proposalApproval: { status: 'none' }, stageHistory: [{ from: null, to: 'new', at: iso, by: null, note: `Created from ${source} enquiry` }], followUps: [], interactions: [{ id: uid('int'), type: 'enquiry', summary: `Website enquiry: ${normalized.message}`, at: iso, by: null }], clientId: null, duplicateFlag: false, lastActivityAt: iso, createdAt: iso, updatedAt: iso, createdBy: actorIsSystem ? null : ctx.user.id };
     db.leads.unshift(lead); logAct('enquiry.received', lead, { websiteId: website?.id });
     const active = coll(db, systemUser, 'users').filter((u) => u.status === 'active').map((u) => u.id);
-    const rr = nextRoundRobinAssignee(db.settings.assignment, active);
-    if (rr.assigneeId) { lead.assigneeId = rr.assigneeId; db.settings.assignment.cursor = rr.cursor; notify(rr.assigneeId, { type: 'lead', title: 'New enquiry auto-assigned to you', body: `${lead.name} via ${website?.label || 'website'}`, link: `/leads/${lead.id}`, self: true }); logAct('lead.auto_assigned', lead, { assigneeId: rr.assigneeId }); }
+    const assignment = workspaceConfig(db, companyId).settings.assignment;
+    const rr = nextRoundRobinAssignee(assignment, active);
+    if (rr.assigneeId) { lead.assigneeId = rr.assigneeId; assignment.cursor = rr.cursor; notify(rr.assigneeId, { type: 'lead', title: 'New enquiry auto-assigned to you', body: `${lead.name} via ${website?.label || 'website'}`, link: `/leads/${lead.id}`, self: true }); logAct('lead.auto_assigned', lead, { assigneeId: rr.assigneeId }); }
   }
   const enquiry = { id: uid('e'), companyId, websiteId: website?.id || null, ...normalized, receivedAt: iso, leadId: lead.id, status: source === 'manual' && !dup ? 'manual' : status, duplicateOfLeadId: dup ? dup.id : null, raw: payload };
   db.enquiries.unshift(enquiry);
-  db.submissions.unshift({ id: uid('sub'), websiteId: website?.id || null, receivedAt: iso, status: dup ? 'duplicate' : 'accepted', enquiryId: enquiry.id, leadId: lead.id, payload, source });
+  db.submissions.unshift({ id: uid('sub'), companyId, websiteId: website?.id || null, receivedAt: iso, status: dup ? 'duplicate' : 'accepted', enquiryId: enquiry.id, leadId: lead.id, payload, source });
   if (website) { website.submissionsCount = (website.submissionsCount || 0) + 1; website.lastSubmissionAt = iso; }
   const recipients = coll(db, systemUser, 'users').filter((u) => ['owner', 'manager'].includes(u.role) && u.status === 'active').map((u) => u.id);
   notify(recipients, { type: 'enquiry', title: dup ? 'Duplicate enquiry attached' : lead.assigneeId ? 'New website enquiry (auto-assigned)' : 'New website enquiry', body: `${normalized.name}${website ? ` via ${website.label}` : ''}`, link: dup || lead.assigneeId ? `/leads/${lead.id}` : '/enquiries', self: true });
@@ -193,7 +268,7 @@ route('GET', '/enquiries', ({ db, user, query, assert }) => {
   if (query.assigned === 'true') list = list.filter((e) => e.lead?.assigneeId);
   return paginate(list, query, { searchKeys: ['name', 'phone', 'email', 'message', 'campaign'], defaultSort: 'receivedAt' });
 });
-route('POST', '/enquiries', (ctx) => { ctx.assert('enquiries', 'create'); requireFields(ctx.body, ['name']); const website = ctx.body.websiteId ? ctx.db.websites.find((w) => w.id === ctx.body.websiteId) : null; const { enquiry, lead, duplicate } = intakeEnquiry(ctx, { website, payload: ctx.body, source: 'manual', actorIsSystem: false }); return { enquiry, lead, duplicate }; });
+route('POST', '/enquiries', (ctx) => { ctx.assert('enquiries', 'create'); requireFields(ctx.body, ['name']); const website = ctx.body.websiteId ? findOr404(coll(ctx.db, ctx.user, 'websites'), ctx.body.websiteId, 'Website') : null; const { enquiry, lead, duplicate } = intakeEnquiry(ctx, { website, payload: ctx.body, source: 'manual', actorIsSystem: false }); return { enquiry, lead, duplicate }; });
 route('GET', '/enquiries/:id', ({ db, user, params, assert }) => { assert('enquiries', 'view'); const e = assertVisible(scopedEnquiries(db, user), params.id, 'Enquiry'); return { ...e, lead: db.leads.find((l) => l.id === e.leadId) || null, website: db.websites.find((w) => w.id === e.websiteId) || null }; });
 route('POST', '/enquiries/bulk-assign', (ctx) => { ctx.assert('enquiries', 'assign'); const enq = scopedEnquiries(ctx.db, ctx.user).filter((e) => ctx.body.ids.includes(e.id)); const leadIds = [...new Set(enq.map((e) => e.leadId))]; const leads = scopedLeads(ctx.db, ctx.user).filter((l) => leadIds.includes(l.id)); leads.forEach((l) => assignLead(ctx, l, ctx.body.assigneeId)); return { assigned: leads.length }; });
 
@@ -205,7 +280,7 @@ route('PATCH', '/integrations/websites/:id', ({ db, user, params, body, assert, 
 route('DELETE', '/integrations/websites/:id', ({ db, user, params, assert, log }) => { assert('integrations', 'delete'); const w = findOr404(coll(db, user, 'websites'), params.id, 'Website'); db.websites = db.websites.filter((x) => x.id !== w.id); log('integration.website_removed', 'website', w.id, w.label); return { ok: true }; });
 route('POST', '/integrations/websites/:id/regenerate-key', ({ db, user, params, assert, uid, log }) => { assert('integrations', 'edit'); const w = findOr404(coll(db, user, 'websites'), params.id, 'Website'); w.secret = `fos_live_${uid('').slice(1)}${Math.random().toString(36).slice(2, 10)}`; w.keyHint = w.secret.slice(-4); log('integration.key_regenerated', 'website', w.id, w.label); return { website: safeSite(w), secretKey: w.secret }; });
 route('POST', '/integrations/websites/:id/test', (ctx) => { ctx.assert('integrations', 'view'); const w = findOr404(coll(ctx.db, ctx.user, 'websites'), ctx.params.id, 'Website'); const n = Math.floor(Math.random() * 900) + 100; const payload = { name: `Test Visitor ${n}`, phone: `+91 90000${n}00`, email: `test${n}@example.com`, message: 'This is a test enquiry generated from the integrations page.', pageUrl: `https://${w.domain}/contact`, campaign: 'test_submission', tags: ['test'], ...(ctx.body || {}) }; const { enquiry, duplicate } = intakeEnquiry(ctx, { website: w, payload, source: 'test' }); return { received: true, enquiryId: enquiry.id, leadId: enquiry.leadId, duplicate }; });
-route('GET', '/integrations/submissions', ({ db, user, query, assert }) => { assert('integrations', 'view'); const sites = Object.fromEntries(db.websites.map((w) => [w.id, w.label])); return paginate(applyFilters(db.submissions.filter((s) => !s.websiteId || db.websites.some((w) => w.id === s.websiteId && w.companyId === user.companyId)), query, ['websiteId', 'status']).map((s) => ({ ...s, websiteLabel: sites[s.websiteId] || 'Manual' })), query, { searchKeys: ['payload.name', 'payload.phone', 'payload.email'], defaultSort: 'receivedAt' }); });
+route('GET', '/integrations/submissions', ({ db, user, query, assert }) => { assert('integrations', 'view'); const sites = Object.fromEntries(coll(db, user, 'websites').map((w) => [w.id, w.label])); return paginate(applyFilters(coll(db, user, 'submissions'), query, ['websiteId', 'status']).map((s) => ({ ...s, websiteLabel: sites[s.websiteId] || 'Manual' })), query, { searchKeys: ['payload.name', 'payload.phone', 'payload.email'], defaultSort: 'receivedAt' }); });
 
 // ---------- Clients ----------
 const clientDetail = (db, user, c) => {

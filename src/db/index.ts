@@ -1,3 +1,4 @@
+import { setServers } from "node:dns/promises";
 import { MongoClient } from "mongodb";
 
 const globalForDb = globalThis as typeof globalThis & {
@@ -11,8 +12,16 @@ export function getDb() {
     throw new Error("Set MONGODB_URI and MONGODB_DB");
   }
 
-  const client = globalForDb.founderCrmMongoClient ??= new MongoClient(uri, {
-    serverSelectionTimeoutMS: 5_000,
-  });
-  return client.db(databaseName);
+  if (!globalForDb.founderCrmMongoClient) {
+    const dnsServers = process.env.MONGODB_DNS_SERVERS?.trim();
+    if (dnsServers && uri.startsWith("mongodb+srv://")) {
+      setServers(dnsServers.split(",").map((address) => address.trim()));
+    }
+
+    globalForDb.founderCrmMongoClient = new MongoClient(uri, {
+      serverSelectionTimeoutMS: 5_000,
+    });
+  }
+
+  return globalForDb.founderCrmMongoClient.db(databaseName);
 }

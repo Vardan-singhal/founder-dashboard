@@ -7,6 +7,10 @@ const read = () => { try { return JSON.parse(localStorage.getItem(STORAGE_KEYS.q
 const write = (q) => { localStorage.setItem(STORAGE_KEYS.queue, JSON.stringify(q)); window.dispatchEvent(new CustomEvent('founderos:queue', { detail: { count: q.length } })); };
 export const readQueue = read;
 export const queueCount = () => (typeof window === 'undefined' ? 0 : read().length);
+export function discardVisitQueue(visitIds) {
+  const deleted = new Set(visitIds);
+  write(read().filter((item) => !deleted.has(item.entityId)));
+}
 export function enqueue(item) { const q = read(); q.push({ id: uid('q'), createdAt: new Date().toISOString(), ...item }); write(q); return q.length; }
 export function hasQueued(entityId) { return read().some((i) => i.entityId === entityId); }
 /** Runs a request; if offline, stores it for later and returns { queued: true }. */

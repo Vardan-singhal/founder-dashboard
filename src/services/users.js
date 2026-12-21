@@ -8,4 +8,6 @@ export const usersService = {
   update: (id, data) => api.patch(`/users/${id}`, data),
   setStatus: (id, status) => api.post(`/users/${id}/status`, { status }),
   bulkStatus: (ids, status) => api.post('/users/bulk-status', { ids, status }),
+  remove: (id) => api.delete(`/users/${id}`),
+  bulkRemove: (ids) => api.post('/users/bulk-delete', { ids }),
 };

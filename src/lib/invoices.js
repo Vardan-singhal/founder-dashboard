@@ -234,6 +234,29 @@ export async function invoiceTemplateStorage(key, template) {
   }
 }
 
+export async function deleteWorkspaceTemplates(companyId) {
+  const db = await database();
+  try {
+    await new Promise((resolve, reject) => {
+      const transaction = db.transaction('templates', 'readwrite');
+      const request = transaction.objectStore('templates').openKeyCursor();
+      const prefixes = [`${companyId}:`, `quotations:${companyId}:`];
+      request.onsuccess = () => {
+        const cursor = request.result;
+        if (!cursor) return;
+        if (typeof cursor.key === 'string' && prefixes.some((prefix) => cursor.key.startsWith(prefix))) {
+          transaction.objectStore('templates').delete(cursor.key);
+        }
+        cursor.continue();
+      };
+      transaction.oncomplete = resolve;
+      transaction.onabort = () => reject(transaction.error);
+    });
+  } finally {
+    db.close();
+  }
+}
+
 export async function analyzeStoredInvoice(template, suppliedContext, options = {}) {
   const context = suppliedContext || await contextFor(template);
   const { createWorker, PSM } = await import('tesseract.js');

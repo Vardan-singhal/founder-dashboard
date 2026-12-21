@@ -34,6 +34,8 @@ A **development-only role switcher** ("Dev: view as") sits in the top bar whenev
 
 In your local `.env`, fill in `MONGODB_URI` with your MongoDB connection string and set `MONGODB_DB` to the database name. For a standard local MongoDB instance, use `mongodb://127.0.0.1:27017`. For Atlas, use the connection string from Atlas with your database user's credentials. Restart Next.js after changing `.env`. With the app running, `GET /api/health` pings MongoDB and returns HTTP 200 on success or HTTP 503 when the connection is unavailable.
 
+If Node.js fails the SRV lookup for a `mongodb+srv://` connection string, you can set `MONGODB_DNS_SERVERS` to the IP address of a working DNS resolver on your network. Use commas between multiple addresses. The override applies to DNS queries in the CRM's Node.js process. Update the setting if you switch networks and the configured resolver is no longer reachable.
+
 Set `SMTP_USER` to the Gmail sender and put its Gmail app password in `SMTP_APP_PASSWORD`. The example uses `smtp.gmail.com` on port 465 with TLS. Gmail requires 2-Step Verification for app passwords. Keep the connection string and app password in the ignored `.env` file or your deployment's server environment. [Google app password instructions](https://support.google.com/accounts/answer/185833)
 
 ```bash

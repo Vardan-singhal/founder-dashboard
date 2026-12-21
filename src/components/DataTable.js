@@ -20,7 +20,7 @@ export function DataTable({ columns, rows = [], rowKey = 'id', loading, error, o
       {selectable && selected.length > 0 && (
         <div className="flex flex-wrap items-center gap-3 border-b border-[var(--divider)] bg-[var(--selected)] px-4 py-3">
           <span className="text-[13px] font-bold text-[var(--heading)] dark:text-[var(--slate-600)]">{selected.length} selected</span>
-          <div className="ml-auto flex flex-wrap gap-2">{bulkActions.map((a) => <Button key={a.label} size="sm" variant={a.variant || 'secondary'} icon={a.icon || (a.label.toLowerCase().includes('delete') ? Trash2 : undefined)} onClick={() => a.onClick(selected)}>{a.label}</Button>)}<Button size="sm" variant="ghost" onClick={() => onSelect([])}>Clear</Button></div>
+          <div className="ml-auto flex flex-wrap gap-2">{bulkActions.map((a) => <Button key={a.label} size="sm" variant={a.variant || 'secondary'} icon={a.icon || (a.label.toLowerCase().includes('delete') ? Trash2 : undefined)} disabled={a.disabled} onClick={() => a.onClick(selected)}>{a.label}</Button>)}<Button size="sm" variant="ghost" onClick={() => onSelect([])}>Clear</Button></div>
         </div>
       )}
       {error ? <ErrorState error={error} onRetry={onRetry} className="m-4" /> : loading && !rows.length ? (

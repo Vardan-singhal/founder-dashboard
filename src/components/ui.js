@@ -153,8 +153,8 @@ export function Drawer({ open, onClose, title, subtitle, children, footer, width
       </aside>
     </div>, document.body);
 }
-export function ConfirmDialog({ open, onClose, onConfirm, title = 'Are you sure?', message, confirmLabel = 'Confirm', danger = true, loading, children }) {
-  return <Modal open={open} onClose={onClose} title={title} size="sm" footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button variant={danger ? 'danger' : 'primary'} loading={loading} onClick={onConfirm}>{confirmLabel}</Button></>}><div className="flex gap-3"><div className={cn('fo-chip h-10 w-10 shrink-0', danger ? 'fo-chip-peach' : '')}><AlertTriangle className="h-5 w-5" /></div><div className="pt-1 text-sm leading-relaxed text-[var(--muted)]">{message}{children}</div></div></Modal>;
+export function ConfirmDialog({ open, onClose, onConfirm, title = 'Are you sure?', message, confirmLabel = 'Confirm', danger = true, loading, confirmDisabled, children }) {
+  return <Modal open={open} onClose={onClose} title={title} size="sm" footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button variant={danger ? 'danger' : 'primary'} loading={loading} disabled={confirmDisabled} onClick={onConfirm}>{confirmLabel}</Button></>}><div className="flex gap-3"><div className={cn('fo-chip h-10 w-10 shrink-0', danger ? 'fo-chip-peach' : '')}><AlertTriangle className="h-5 w-5" /></div><div className="min-w-0 flex-1 pt-1 text-sm leading-relaxed text-[var(--muted)]">{message}{children}</div></div></Modal>;
 }
 export function Dropdown({ trigger, items = [], align = 'right' }) {
   const [open, setOpen] = useState(false); const ref = useRef(null);
