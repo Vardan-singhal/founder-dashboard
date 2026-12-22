@@ -37,6 +37,14 @@ export async function verifyPassword(password, stored) {
 }
 
 export function crmOrigin(request) {
+  const publicUrl = process.env.CRM_PUBLIC_URL?.trim();
+  if (publicUrl && process.env.NODE_ENV !== 'development') {
+    const url = new URL(publicUrl);
+    if (!['http:', 'https:'].includes(url.protocol) || (process.env.VERCEL === '1' && url.protocol !== 'https:')) {
+      throw new Error('CRM_PUBLIC_URL must be a valid HTTP or HTTPS URL (HTTPS on Vercel).');
+    }
+    return url.origin;
+  }
   const protocol = process.env.VERCEL === '1' ? 'https:' : request.nextUrl.protocol;
   const host = request.headers.get('host') || request.nextUrl.host;
   return new URL(`${protocol}//${host}`).origin;
