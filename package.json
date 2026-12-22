@@ -8,13 +8,15 @@
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
     "smtp:verify": "node --env-file=.env scripts/smtp.mjs verify",
-    "smtp:test": "node --env-file=.env scripts/smtp.mjs test"
+    "smtp:test": "node --env-file=.env scripts/smtp.mjs test",
+    "test:location": "node --env-file-if-exists=.env --test scripts/test-location.mjs"
   },
   "dependencies": {
     "@hello-pangea/dnd": "^18.0.1",
     "@tesseract.js-data/eng": "^1.0.0",
     "date-fns": "^4.4.0",
     "dotenv": "17.3.1",
+    "jsqr": "^1.4.0",
     "leaflet": "^1.9.4",
     "lucide-react": "^1.89.0",
     "mongodb": "^7.10.1",
@@ -22,10 +24,12 @@
     "nodemailer": "^10.6.10",
     "pdf-lib": "^1.17.1",
     "pdfjs-dist": "^4.10.38",
+    "qrcode": "^1.5.4",
     "react": "19.2.6",
     "react-dom": "19.2.6",
     "react-leaflet": "^5.0.0",
     "recharts": "^3.11.3",
+    "sharp": "^0.35.6",
     "tesseract.js": "^7.0.0",
     "web-push": "^4.0.0"
   },

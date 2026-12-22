@@ -72,7 +72,7 @@ export const shouldAutoMarkMissed = (v, now = new Date(), s) =>
   ['planned', 'on_the_way'].includes(v.status) && differenceInMinutes(now, d(v.scheduledAt)) >= cfg(s).visitMissedAfterMin;
 export const isLateArrival = (v, s) =>
   !!v.checkIn?.at && differenceInMinutes(d(v.checkIn.at), d(v.scheduledAt)) > cfg(s).lateArrivalGraceMin;
-export const isOutsideRadius = (v) => !!v.checkIn && v.checkIn.verified === false;
+export const isOutsideRadius = (v) => !!v.checkIn && (v.checkIn.withinRadius === false || v.checkIn.withinRadius === undefined && v.checkIn.verified === false);
 export const timeOnSiteMinutes = (v) => (v.checkIn?.at && v.checkOut?.at ? Math.max(0, differenceInMinutes(d(v.checkOut.at), d(v.checkIn.at))) : null);
 
 // ---- Meetings ----

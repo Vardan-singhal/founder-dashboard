@@ -1,12 +1,19 @@
+import { USE_MOCK_DATA } from '@/lib/config';
 import { api } from './http';
 // Shift tracking + geocoding. Nominatim is called directly today; the backend may proxy it later (same method signatures).
 const NOMINATIM = 'https://nominatim.openstreetmap.org';
+export async function locationProof(kind, body = {}, visitId) {
+  if (USE_MOCK_DATA) return body;
+  const { challenge } = await api.post('/location/challenge', { kind, visitId });
+  return { ...body, challenge, reportId: body.reportId || crypto.randomUUID() };
+}
+
 export const locationsService = {
-  acceptConsent: () => api.post('/tracking/consent'),
+  acceptConsent: () => api.post('/tracking/consent', { version: 1 }),
   currentShift: () => api.get('/tracking/shift/current'),
-  startShift: () => api.post('/tracking/shift/start'),
-  endShift: () => api.post('/tracking/shift/end'),
-  sendPings: (pings) => api.post('/tracking/pings', { pings }),
+  startShift: async (proof) => api.post('/tracking/shift/start', await locationProof('office-in', proof)),
+  endShift: async () => api.post('/tracking/shift/end', await locationProof('shift-out')),
+  sendPings: async (pings) => api.post('/tracking/pings', await locationProof('ping', { pings })),
   team: () => api.get('/tracking/team'),
   history: (userId, date) => api.get('/tracking/history', { userId, date }),
   searchAddress: async (q) => {

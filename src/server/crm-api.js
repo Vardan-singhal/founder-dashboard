@@ -6,6 +6,7 @@ import { ensureDepartments, meetingAttendeeIds } from '@/mock/departments';
 import { crmCollections, runWorkspaceRequest } from './crm-store';
 import { readBillingEmail, sendBillingPdf } from './billing-email';
 import { billingDocumentRequest } from './billing-documents';
+import { locationRequest, locationRoute, pruneWorkspaceLocation } from './location-verification';
 import { pushRequest } from './web-push';
 import { requestPasswordReset, resetPassword } from './password-reset';
 import { getDb } from '@/db';
@@ -177,6 +178,7 @@ async function authenticated(request, { workspaces, sessions, limits }, path, qu
   const workspace = await workspaces.findOne({ _id: session.companyId });
   const outcome = await runWorkspaceRequest(workspaces, workspace, async (state, revision) => {
     ensureDepartments(state);
+    pruneWorkspaceLocation(state, session.companyId);
     const user = state.users.find((member) => member.id === session.userId && member.status === 'active');
     const current = user && state.passwords[user.id];
     if (!current || digest(current) !== session.credential) throw expired();
@@ -204,6 +206,7 @@ async function authenticated(request, { workspaces, sessions, limits }, path, qu
     if (user.role === 'owner' && /^\/tracking\/(consent|shift|pings)(?:\/|$)/.test(path)) {
       throw new ApiError(403, 'Owners can view team locations without starting a personal shift.');
     }
+    if (locationRoute(path, request.method)) return { location: { request, state, user, session, limits, path, body, query } };
     if (path === '/sync' && request.method === 'GET') {
       const unread = state.notifications.filter((notification) => notification.userId === user.id && !notification.read);
       return { data: { revision, items: unread.slice(0, 100), unreadCount: unread.length } };
@@ -245,6 +248,21 @@ async function authenticated(request, { workspaces, sessions, limits }, path, qu
       return { data: { id: member.id }, invitation: invitationDetails(state, member, credential) };
     }
 
+    if (path.startsWith('/visits') && query.date && !Number.isFinite(Date.parse(query.date))) throw new ApiError(422, 'Invalid visit date.');
+    if (user.role === 'employee' && request.method === 'PATCH' && /^\/visits\/[^/]+$/.test(path)) {
+      const currentVisit = state.visits.find((visit) => visit.companyId === user.companyId && visit.id === path.split('/').at(-1) && visit.employeeId === user.id);
+      if (currentVisit && ['employeeId', 'clientId', 'lat', 'lng', 'scheduledAt'].some((field) => body[field] !== undefined && body[field] !== currentVisit[field])) {
+        throw new ApiError(403, 'Ask your manager to change the assigned visit verification details.');
+      }
+    }
+    if ((request.method === 'POST' && path === '/visits') || (request.method === 'PATCH' && /^\/visits\/[^/]+$/.test(path))) {
+      for (const [field, bound] of [['lat', 90], ['lng', 180]]) {
+        if ((request.method === 'POST' || body[field] !== undefined) && (!Number.isFinite(body[field]) || Math.abs(body[field]) > bound)) {
+          throw new ApiError(422, 'Invalid assigned visit coordinates.');
+        }
+      }
+      if (body.scheduledAt !== undefined && (typeof body.scheduledAt !== 'string' || !Number.isFinite(Date.parse(body.scheduledAt)))) throw new ApiError(422, 'Invalid scheduled visit time.');
+    }
     validateLinks(state, user, path, body);
     if (path === '/activity' && user.role !== 'owner' && query.entityType && query.entityId) {
       const scope = activityScopes[query.entityType];
@@ -310,6 +328,10 @@ async function authenticated(request, { workspaces, sessions, limits }, path, qu
     return { data };
   });
 
+  if (outcome.location) {
+    const result = await locationRequest(outcome.location);
+    return result instanceof Response ? result : NextResponse.json({ data: result }, { headers: noStore });
+  }
   if (outcome.sessionStatus) {
     const delay = request.method === 'POST' ? body.activityDelay ?? null : undefined;
     return NextResponse.json({ data: await webSessionStatus(sessions, session, delay) }, { headers: noStore });

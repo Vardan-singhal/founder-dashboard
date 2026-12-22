@@ -11,17 +11,24 @@ import { VISIT_STATUSES } from '@/lib/constants';
 import { routeDistanceMeters } from '@/lib/rules';
 import { cn, fmtTime, fmtRelative, fmtDateTime, toInputDate, fmtDistance, fmtMinutes } from '@/lib/utils';
 import { Avatar, Badge, Button, Card, Checkbox, EmptyState, ErrorState, Input, PageHeader, Skeleton, StatCard, Tabs, StatusBadge } from '@/components/ui';
+import { LocationCheckIn, VerificationBadge } from '@/components/LocationCheckIn';
+import { LocationReview } from '@/components/LocationReview';
+import { USE_MOCK_DATA } from '@/lib/config';
 import { MapView } from '@/components/MapView';
 import { RequireModule } from '@/components/layout/AppShell';
 
 export default function TrackingPage() { return <RequireModule module="tracking"><Tracking /></RequireModule>; }
 function Tracking() {
   const { user, isEmployee, settings } = useAuth();
-  const [tab, setTab] = useState(isEmployee ? 'me' : 'team');
+  const [tab, setTab] = useState(() => isEmployee ? 'me' : typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('review') ? 'review' : 'team');
   return <div>
-    <PageHeader title={user.role === 'owner' ? 'Team locations' : 'Shift tracking'} subtitle="Opt-in live location during a started shift. Tracking never runs outside a shift and only while the app is open." />
-    {user.role === 'manager' && <Tabs className="mb-4" value={tab} onChange={setTab} tabs={[{ key: 'team', label: 'Team live view', icon: Radar }, { key: 'me', label: 'My shift', icon: Smartphone }]} />}
-    {user.role !== 'owner' && tab === 'me' ? <MyShift /> : <TeamView />}
+    <PageHeader title={user.role === 'owner' ? 'Team locations' : 'Shift tracking'} subtitle="Opt-in live location during a started shift. Browser tracking runs while this app is visible, during a checked-in shift and within configured working hours." />
+    {!isEmployee && <Tabs className="mb-4" value={tab} onChange={setTab} tabs={[
+      { key: 'team', label: 'Team live view', icon: Radar },
+      ...(user.role === 'manager' ? [{ key: 'me', label: 'My shift', icon: Smartphone }] : []),
+      ...(!USE_MOCK_DATA ? [{ key: 'review', label: 'Verification review', icon: ShieldCheck }] : []),
+    ]} />}
+    {tab === 'review' && !isEmployee && !USE_MOCK_DATA ? <LocationReview owner={user.role === 'owner'} /> : user.role !== 'owner' && tab === 'me' ? <MyShift /> : <TeamView />}
     <p className="mt-6 text-xs text-slate-500">Interval: every {settings?.trackingIntervalMin || 5} min · Retention: {settings?.retentionDays || 60} days · Visit radius: {settings?.visitRadiusM || 150} m{user.role === 'owner' && <> · <Link href="/settings?tab=automation" className="text-indigo-600 hover:underline">Change settings</Link></>}</p>
   </div>;
 }
@@ -31,10 +38,11 @@ function ConsentScreen({ onAccepted }) {
   return <Card className="mx-auto max-w-2xl" title="Location tracking consent" subtitle="Please read before starting your first shift">
     <div className="space-y-4 text-sm text-slate-700 dark:text-slate-200">
       <ul className="space-y-2">{[
-        ['Only during a shift you start', 'Nothing is recorded until you tap "Start shift", and recording stops the moment you tap "End shift".'],
-        ['Only while the app is open', 'Positions are read by your phone browser every ' + (settings?.trackingIntervalMin || 5) + ' minutes while Founder OS is open on screen. If the app is closed or in the background for long, no positions are sent.'],
+        ['Only during a shift you start', 'The app collects your location and accuracy during an active shift. Tracking stops at checkout or at the end of configured working hours.'],
+        ['Only while the app is open', 'The web app collects a position every ' + (settings?.trackingIntervalMin || 5) + ' minutes while Founder OS is visible. Android companion tracking shows a visible Android notification.'],
         ['You see what your manager sees', 'The exact same map, path and timestamps are visible to you in "My shift".'],
         ['Limited retention', `Location history is kept for ${settings?.retentionDays || 60} days and then deleted automatically.`],
+        ['Check-in evidence', 'Check-in records the server time and a camera selfie for private review. Office visits can also use a rotating QR and network match, and field visits can use a code sent to the registered client.'],
         ['Purpose', 'Route planning, visit verification and safety of field staff — not surveillance of personal time.'],
       ].map(([t, d]) => <li key={t} className="flex gap-3"><ShieldCheck className="mt-0.5 h-5 w-5 shrink-0 text-emerald-600" /><div><p className="font-medium">{t}</p><p className="text-slate-500">{d}</p></div></li>)}</ul>
       <Checkbox label="I understand and agree to shift-based location tracking as described above." checked={ok} onChange={(e) => setOk(e.target.checked)} />
@@ -44,17 +52,19 @@ function ConsentScreen({ onAccepted }) {
 }
 
 function MyShift() {
-  const { user, settings, userName } = useAuth(); const { tracking } = useAppState(); const toast = useToast(); const [busy, setBusy] = useState(false); const [date, setDate] = useState(new Date());
+  const { user, settings, userName } = useAuth(); const { tracking } = useAppState(); const toast = useToast(); const [busy, setBusy] = useState(false); const [date, setDate] = useState(new Date()); const [checkIn, setCheckIn] = useState(false);
   const hist = useQuery(() => locationsService.history(user.id, date.toISOString()), [user.id, toInputDate(date), tracking.lastPing?.at]);
-  if (!user.consentAcceptedAt) return <ConsentScreen onAccepted={() => tracking.refresh()} />;
+  if (!user.consentAcceptedAt || !USE_MOCK_DATA && user.locationConsentVersion !== 1) return <ConsentScreen onAccepted={() => tracking.refresh()} />;
   const pings = hist.data?.pings || []; const visits = hist.data?.visits || [];
-  const start = async () => { setBusy(true); try { await tracking.startShift(); toast.success('Shift started. Tracking is on while the app stays open.'); } catch (e) { toast.error(e); } finally { setBusy(false); } };
+  const start = async (proof) => { setBusy(true); try { await tracking.startShift(proof); toast.success('Shift started. Tracking is on while the app stays open.'); return true; } catch (e) { toast.error(e); return false; } finally { setBusy(false); } };
   const end = async () => { setBusy(true); try { await tracking.endShift(); toast.success('Shift ended. Tracking stopped.'); hist.refetch(true); } catch (e) { toast.error(e); } finally { setBusy(false); } };
   return <div className="grid gap-5 lg:grid-cols-3">
     <div className="space-y-4">
       <Card>
         <div className="flex items-center gap-3"><span className={cn('flex h-12 w-12 items-center justify-center rounded-2xl', tracking.active ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950' : 'bg-slate-100 text-slate-500 dark:bg-slate-700')}><Radar className={cn('h-6 w-6', tracking.active && 'animate-pulse')} /></span><div><p className="text-sm font-semibold">{tracking.active ? 'Tracking on' : 'Tracking off'}</p><p className="text-xs text-slate-500">{tracking.active ? `Shift started ${fmtTime(tracking.shift.startedAt)} · ${tracking.shift.pingCount || 0} positions` : 'Start a shift to begin recording'}</p></div></div>
-        <div className="mt-4">{tracking.active ? <Button size="xl" variant="danger" className="w-full" icon={Square} loading={busy} onClick={end}>End shift</Button> : <Button size="xl" variant="success" className="w-full" icon={Play} loading={busy} onClick={start}>Start shift</Button>}</div>
+        <div className="mt-4">{tracking.active ? <Button size="xl" variant="danger" className="w-full" icon={Square} loading={busy} onClick={end}>End shift</Button> : <Button size="xl" variant="success" className="w-full" icon={Play} loading={busy} onClick={() => USE_MOCK_DATA ? start() : setCheckIn(true)}>Start shift</Button>}</div>
+        {checkIn && <LocationCheckIn kind="office" onClose={() => setCheckIn(false)} onSubmit={start} />}
+        {tracking.active && <VerificationBadge verification={tracking.shift.verification} />}
         {tracking.active && <Button variant="secondary" size="sm" className="mt-2 w-full" onClick={() => tracking.recordPing()}>Send position now</Button>}
         {tracking.pingError && <p className="mt-2 flex items-center gap-1 text-xs text-rose-600"><AlertTriangle className="h-3.5 w-3.5" />{tracking.pingError}</p>}
         <p className="mt-3 flex items-start gap-2 rounded-lg bg-amber-50 p-2 text-xs text-amber-800 dark:bg-amber-950 dark:text-amber-200"><Smartphone className="mt-0.5 h-4 w-4 shrink-0" />Tracking works only while Founder OS is open on your phone. Keep the app on screen during your shift.</p>

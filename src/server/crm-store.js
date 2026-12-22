@@ -2,6 +2,7 @@ import { BSON } from 'mongodb';
 import { getDb } from '@/db';
 import { ApiError } from '@/mock';
 import { deliverWorkspacePush } from './web-push';
+import { deleteLocationData, setupLocationIndexes } from './location-verification';
 import { deleteBillingDocuments } from './billing-documents';
 
 const MAX_WORKSPACE_BYTES = 14 * 1024 * 1024;
@@ -13,6 +14,7 @@ export async function crmCollections() {
   const sessions = db.collection('crm_sessions');
   const limits = db.collection('crm_rate_limits');
   indexes ??= Promise.all([
+    setupLocationIndexes(db),
     workspaces.createIndex({ 'state.users.email': 1 }, { unique: true, name: 'account_email' }),
     workspaces.createIndex({ 'state.websites.secret': 1 }, { sparse: true, name: 'website_secret' }),
     sessions.createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 }),
@@ -43,7 +45,10 @@ export async function runWorkspaceRequest(workspaces, workspace, run) {
     if (!state.companies.length) {
       const deleted = await getDb().client.withSession((session) => session.withTransaction(async () => {
         const result = await workspaces.deleteOne({ _id, revision }, { session });
-        if (result.deletedCount) await deleteBillingDocuments(_id, session);
+        if (result.deletedCount) {
+          await deleteBillingDocuments(_id, session);
+          await deleteLocationData(getDb(), _id, session);
+        }
         return result.deletedCount;
       }));
       if (deleted) return output;
