@@ -5,17 +5,8 @@ import { Bell, BellOff } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/context/ToastContext';
 import { USE_COOKIE_SESSION } from '@/lib/config';
-import { pushService } from '@/services/push';
+import { dismissPushConsent, enableDevicePush, preparePush, pushService, supportsPush } from '@/services/push';
 import { Button, Card, Badge } from '@/components/ui';
-
-function supported() {
-  return window.isSecureContext && 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
-}
-
-function applicationKey(publicKey) {
-  const decoded = atob(publicKey.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - publicKey.length % 4) % 4));
-  return Uint8Array.from(decoded, (character) => character.charCodeAt(0));
-}
 
 export function PushNotificationSettings() {
   const { user } = useAuth();
@@ -27,7 +18,7 @@ export function PushNotificationSettings() {
   useEffect(() => {
     let cancelled = false;
     async function load() {
-      const available = supported();
+      const available = supportsPush();
       if (!available || !USE_COOKIE_SESSION) {
         if (!cancelled) setState({ loading: false, enabled: false, available, configured: false, permission: '' });
         return;
@@ -43,7 +34,8 @@ export function PushNotificationSettings() {
       }
     }
     load();
-    return () => { cancelled = true; };
+    window.addEventListener('founderos:push-enabled', load);
+    return () => { cancelled = true; window.removeEventListener('founderos:push-enabled', load); };
   }, [accountId]);
 
   async function enable() {
@@ -55,19 +47,7 @@ export function PushNotificationSettings() {
         toast.error('Allow notifications in your browser settings to enable push.');
         return;
       }
-      const config = await pushService.config();
-      if (!config.configured) throw new Error('Push notifications are not configured.');
-      await navigator.serviceWorker.register('/sw.js');
-      const registration = await navigator.serviceWorker.ready;
-      const key = applicationKey(config.publicKey);
-      let subscription = await registration.pushManager.getSubscription();
-      if (subscription && subscription.options.applicationServerKey &&
-          String(new Uint8Array(subscription.options.applicationServerKey)) !== String(key)) {
-        await subscription.unsubscribe();
-        subscription = null;
-      }
-      subscription ??= await registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
-      await pushService.subscribe(subscription.toJSON());
+      await enableDevicePush(await preparePush(await pushService.config()));
       setState((previous) => ({ ...previous, enabled: true, configured: true }));
       toast.success('Push notifications enabled on this device.');
     } catch (error) {
@@ -86,6 +66,7 @@ export function PushNotificationSettings() {
         await pushService.unsubscribe(subscription.endpoint);
         await subscription.unsubscribe();
       }
+      dismissPushConsent(accountId);
       setState((previous) => ({ ...previous, enabled: false }));
       toast.success('Push notifications disabled on this device.');
     } catch (error) {

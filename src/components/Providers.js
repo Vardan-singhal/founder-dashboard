@@ -4,6 +4,7 @@ import { ThemeProvider } from '@/context/ThemeContext';
 import { ToastProvider, useToast } from '@/context/ToastContext';
 import { AuthProvider } from '@/context/AuthContext';
 import { AppStateProvider } from '@/context/AppStateContext';
+import { PushConsent } from '@/components/PushConsent';
 
 function PWARegister() {
   const toast = useToast();
@@ -70,6 +71,6 @@ function PWARegister() {
 }
 export function Providers({ children }) {
   return (
-    <ThemeProvider><ToastProvider><AuthProvider><AppStateProvider>{children}<PWARegister /></AppStateProvider></AuthProvider></ToastProvider></ThemeProvider>
+    <ThemeProvider><ToastProvider><AuthProvider><AppStateProvider>{children}<PWARegister /><PushConsent /></AppStateProvider></AuthProvider></ToastProvider></ThemeProvider>
   );
 }
