@@ -29,13 +29,28 @@ export function supportsPush() {
 
 function applicationKey(publicKey) {
   const decoded = atob(publicKey.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - publicKey.length % 4) % 4));
+  if (decoded.length !== 65 || decoded.charCodeAt(0) !== 4) throw new Error('The server push public key is invalid.');
   return Uint8Array.from(decoded, (character) => character.charCodeAt(0));
 }
 
 export async function preparePush(config) {
   if (!config.configured) throw new Error('Push notifications are not configured.');
   const registration = await navigator.serviceWorker.register('/sw.js');
-  const { pushManager } = registration.active ? registration : await navigator.serviceWorker.ready;
+  let active = registration;
+  if (!active.active) {
+    let timeout;
+    try {
+      active = await Promise.race([
+        navigator.serviceWorker.ready,
+        new Promise((_, reject) => {
+          timeout = setTimeout(() => reject(new Error('The notification service is still starting. Please try again.')), 15000);
+        }),
+      ]);
+    } finally {
+      clearTimeout(timeout);
+    }
+  }
+  const { pushManager } = active;
   const key = applicationKey(config.publicKey);
   const subscription = await pushManager.getSubscription();
   return { pushManager, key, subscription };
@@ -47,8 +62,24 @@ export async function enableDevicePush({ pushManager, key, subscription }) {
     await subscription.unsubscribe();
     subscription = null;
   }
-  // Start subscribe within the consent tap so the browser can show its native prompt.
-  const active = subscription || await pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
+  const options = { userVisibleOnly: true, applicationServerKey: key };
+  let active = subscription;
+  if (!active) {
+    try {
+      // Start subscribe within the consent tap so the browser can show its native prompt.
+      active = await pushManager.subscribe(options);
+    } catch (error) {
+      if (error.name !== 'AbortError' || Notification.permission !== 'granted') throw error;
+      // A temporary browser push-service failure can leave a completed subscription behind.
+      await new Promise((resolve) => setTimeout(resolve, 1000));
+      try {
+        active = await pushManager.getSubscription() || await pushManager.subscribe(options);
+      } catch (retryError) {
+        if (retryError.name !== 'AbortError') throw retryError;
+        throw new Error('Your browser could not register with its push service. Check your connection, restart the browser, or try another browser.');
+      }
+    }
+  }
   await pushService.subscribe(active.toJSON());
   window.dispatchEvent(new Event('founderos:push-enabled'));
 }
