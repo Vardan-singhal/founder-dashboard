@@ -1,0 +1,178 @@
+/* Use lightweight, readable surfaces on mobile and tablet-sized screens. */
+@media (max-width: 1023px) {
+  :root:not(.dark) { --glass: rgba(255, 255, 255, 0.82); --glass-soft: rgba(255, 255, 255, 0.70); }
+  :root.dark { --glass: rgba(36, 32, 68, .92); --glass-strong: rgba(42, 36, 80, .97); --glass-soft: rgba(42, 36, 80, .75); }
+  .fo-glass, .fo-glass-strong, .fo-glass-soft, .fo-card, .fo-table-wrap, .fo-kanban-column, .fo-kanban-card,
+  .fo-topbar, .fo-mobile-dock, .fo-dock, .fo-modal, .fo-drawer, .auth-shell { -webkit-backdrop-filter: none; backdrop-filter: none; }
+  body { background-attachment: scroll; min-height: 100dvh; }
+  .fo-topbar, .fo-mobile-dock { background: var(--solid-strong); }
+  .fo-modal, .fo-drawer, .fo-mobile-sidebar { background: var(--solid-fallback); }
+  .fo-topbar .fo-dropdown {
+    position: fixed;
+    inset: calc(82px + env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) auto max(12px, env(safe-area-inset-left));
+    width: auto;
+    min-width: 0;
+    max-height: calc(100dvh - 180px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+    margin-top: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+  .fo-input, .fo-topbar input, .fo-topbar select { font-size: 16px; min-width: 0; }
+  .fo-btn { max-width: 100%; white-space: normal; text-align: center; line-height: 1.25; }
+  .fo-btn:not(.fo-btn-xs):not(.fo-btn-sm) { min-height: 44px; }
+  .fo-card, .fo-panel, .fo-table-wrap, .fo-kanban-column { min-width: 0; }
+  .fo-segmented { flex-wrap: wrap; }
+  .fo-segmented button { flex-shrink: 0; padding-left: 10px; padding-right: 10px; }
+  .fo-card p, .fo-panel p, .fo-toast { overflow-wrap: anywhere; }
+  .fo-calendar-cell { min-width: 0; min-height: 68px; }
+  .fo-modal { max-height: calc(100dvh - env(safe-area-inset-top) - 8px); }
+  .fo-overlay-footer { padding-bottom: max(16px, env(safe-area-inset-bottom)); }
+  .fo-drawer { padding-top: env(safe-area-inset-top); }
+  .fo-table-wrap, .fo-kanban-column { max-width: 100%; }
+  .fo-auth-page .auth-shell { min-height: calc(100dvh - 48px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); }
+
+}
+
+/* Full-width app navigation and safe areas on phones and small tablets. */
+html { background-color: var(--page); }
+@media (max-width: 1023px) {
+  .fo-topbar {
+    top: 0;
+    left: 0;
+    right: 0;
+    height: calc(60px + env(safe-area-inset-top));
+    padding: env(safe-area-inset-top) max(8px, env(safe-area-inset-right)) 0 max(8px, env(safe-area-inset-left));
+    border-radius: 0;
+    border-width: 0 0 1px;
+    gap: 2px;
+  }
+  .fo-topbar-segment { padding-inline: 3px; }
+  .fo-topbar-segment + .fo-topbar-segment::before { display: none; }
+  .fo-global-search .fo-topbar-label { display: none; }
+  .fo-global-search > .relative { margin-top: 0; }
+  .fo-global-search #global-search {
+    height: 42px;
+    padding-left: 34px;
+    padding-right: 8px;
+    background-color: var(--input);
+    border: 1px solid var(--control-border);
+    text-overflow: ellipsis;
+  }
+  .fo-topbar .fo-dropdown {
+    inset: calc(64px + env(safe-area-inset-top)) max(8px, env(safe-area-inset-right)) auto max(8px, env(safe-area-inset-left));
+    max-height: min(420px, calc(var(--fo-visible-height, 100dvh) - 82px - env(safe-area-inset-top)));
+  }
+  .fo-topbar .fo-dropdown button { min-width: 0; }
+  .fo-topbar .fo-dropdown button > span { min-width: 0; max-width: 100%; }
+  .fo-app-main {
+    width: 100%;
+    max-width: 100%;
+    padding-top: calc(72px + env(safe-area-inset-top));
+    padding-bottom: calc(82px + env(safe-area-inset-bottom));
+    padding-left: max(10px, env(safe-area-inset-left));
+    padding-right: max(10px, env(safe-area-inset-right));
+  }
+  .fo-app-main > *, .fo-app-main :where(.grid) > *, .fo-dialog-overlay :where(.grid) > * { min-width: 0; max-width: 100%; }
+  .fo-app-main, .fo-dialog-overlay, .fo-toast { overflow-wrap: anywhere; }
+  .fo-mobile-dock {
+    left: 0; right: 0; bottom: 0;
+    padding: 5px max(6px, env(safe-area-inset-right)) max(5px, env(safe-area-inset-bottom)) max(6px, env(safe-area-inset-left));
+    border-radius: 20px 20px 0 0;
+    border-width: 1px 0 0;
+  }
+  .fo-mobile-sidebar {
+    top: 0; bottom: 0; left: 0;
+    width: min(340px, calc(100% - 24px));
+    max-width: 100%;
+    padding-top: env(safe-area-inset-top);
+    padding-bottom: env(safe-area-inset-bottom);
+    padding-left: env(safe-area-inset-left);
+    border-radius: 0 24px 24px 0;
+  }
+  .fo-toast-stack { bottom: calc(76px + env(safe-area-inset-bottom)); padding-inline: max(10px, env(safe-area-inset-left)); }
+  html[data-keyboard-open] .fo-mobile-dock { display: none; }
+  html[data-keyboard-open] .fo-toast-stack { bottom: 12px; }
+
+  .fo-page-header { padding: 14px; margin-bottom: 14px; gap: 12px; }
+  .fo-page-header h1 { font-size: 21px; }
+  .fo-page-actions { width: 100%; justify-content: flex-start; }
+  .fo-page-actions > * { min-width: 0; max-width: 100%; }
+  .fo-page-actions > .fo-btn { flex: 1 1 auto; }
+  .fo-card { border-radius: 16px; }
+  .fo-card-header { flex-wrap: wrap; gap: 10px; padding: 13px; }
+  .fo-card-header > div:first-child { flex: 1 1 145px; }
+  .fo-card-header .fo-chip { width: 32px; height: 32px; }
+  .fo-card-actions { max-width: 100%; justify-content: flex-start; flex-shrink: 1; }
+  .fo-card-body { padding: 13px; }
+  .fo-hero { padding: 16px; }
+  .fo-hero-title { font-size: clamp(25px, 7.5vw, 34px); }
+  .fo-stat-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .fo-stat { align-items: flex-start; flex-direction: column; gap: 8px; min-height: 100%; padding: 12px; }
+  .fo-stat .fo-chip { width: 32px; height: 32px; }
+  .fo-stat .tabular { font-size: clamp(23px, 6.5vw, 30px); overflow-wrap: anywhere; }
+  .fo-stat .truncate { white-space: normal; overflow: visible; text-overflow: clip; }
+
+  .fo-tabs { flex-wrap: wrap; overflow-x: visible; border-radius: 16px; }
+  .fo-tabs > button { flex: 1 1 120px; min-width: 0; max-width: 100%; white-space: normal; padding: 8px 10px; min-height: 42px; line-height: 1.2; }
+  .fo-tabs > button svg { flex-shrink: 0; }
+  .fo-segmented { flex-wrap: wrap; max-width: 100%; }
+  .fo-segmented > button { flex: 1 1 auto; min-width: 0; max-width: 100%; white-space: normal; min-height: 40px; }
+  .fo-btn { min-height: 42px; max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
+  .fo-btn-sm { min-height: 38px; padding-inline: 12px; }
+  .fo-btn-xs { min-height: 34px; }
+  .fo-btn svg, .fo-badge-dot { flex-shrink: 0; }
+  .fo-input { max-width: 100%; min-width: 0; font-size: 16px; }
+  .fo-field { width: 100%; }
+  .fo-badge { max-width: 100%; white-space: normal; overflow-wrap: anywhere; line-height: 1.3; }
+  .fo-check { flex-shrink: 0; width: 19px; height: 19px; }
+  .fo-record-card, .fo-record-fields { min-width: 0; overflow-wrap: anywhere; }
+  .fo-record-card .truncate, .fo-mobile-board .truncate { white-space: normal; overflow: visible; text-overflow: clip; }
+  .fo-record-fields > div, .fo-record-fields dd { min-width: 0; max-width: 100%; }
+  .fo-record-fields dd > * { max-width: 100%; }
+  .fo-board-loading { flex-direction: column; }
+  .fo-board-loading > * { width: 100%; max-width: 100%; }
+  .fo-board-loading > :nth-child(n+2) { display: none; }
+  .fo-mobile-board .fo-kanban-card { min-width: 0; max-width: 100%; }
+  .fo-calendar-cell { min-height: 56px; }
+  .fo-document-preview img { display: block; width: 100%; height: auto; }
+  .fo-app-main pre, .fo-dialog-overlay pre { white-space: pre-wrap; overflow-wrap: anywhere; word-break: break-word; }
+  .recharts-responsive-container { min-width: 0; max-width: 100%; }
+
+  .fo-dialog-overlay {
+    top: var(--fo-visible-top, 0px);
+    bottom: auto;
+    height: var(--fo-visible-height, 100dvh);
+    padding-left: env(safe-area-inset-left);
+    padding-right: env(safe-area-inset-right);
+  }
+  .fo-modal {
+    width: 100%;
+    max-width: 100%;
+    max-height: calc(var(--fo-visible-height, 100dvh) - env(safe-area-inset-top) - 6px);
+    border-radius: 22px 22px 0 0;
+  }
+  .fo-modal > div:first-child, .fo-drawer > div:first-child { padding: 14px; }
+  .fo-modal > div:first-child > div:first-child { min-width: 0; }
+  .fo-drawer { max-width: 100%; border-radius: 0; padding-top: env(safe-area-inset-top); padding-inline: env(safe-area-inset-left) env(safe-area-inset-right); }
+  .fo-overlay-footer { padding: 10px 12px max(12px, env(safe-area-inset-bottom)); }
+  .fo-overlay-footer > .fo-btn { flex: 1 1 auto; }
+
+  .fo-auth-page {
+    padding-top: max(16px, env(safe-area-inset-top));
+    padding-bottom: max(16px, env(safe-area-inset-bottom));
+    padding-left: max(12px, env(safe-area-inset-left));
+    padding-right: max(12px, env(safe-area-inset-right));
+  }
+  .fo-auth-page .auth-shell {
+    min-height: calc(100dvh - 32px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+    border: 0; border-radius: 0; background: transparent; box-shadow: none;
+  }
+  .fo-auth-page .auth-shell > main { padding: 10px 0; }
+  .fo-auth-page form { padding: 16px; }
+}
+@media (max-width: 359px) {
+  .fo-record-fields { grid-template-columns: minmax(0, 1fr); }
+  .fo-topbar { gap: 0; }
+  .fo-topbar-segment { padding-inline: 1px; }
+  .fo-page-actions > .fo-btn { flex-basis: auto; }
+}

@@ -169,11 +169,11 @@ function GlobalSearch({ onNavigate, mobile = false }) {
   const go = (href) => { setOpen(false); setQ(''); onNavigate?.(); router.push(href); };
 
   return (
-    <div ref={ref} className={cn('fo-topbar-segment relative min-w-0 flex-1', mobile && 'w-full')}>
+    <div ref={ref} className={cn('fo-topbar-segment fo-global-search relative min-w-0 flex-1', mobile && 'w-full')}>
       <label className="fo-topbar-label" htmlFor="global-search">Search workspace</label>
       <div className="relative mt-0.5">
         <Search className="pointer-events-none absolute left-3 top-1/2 h-[18px] w-[18px] -translate-y-1/2 text-[var(--muted)]" strokeWidth={1.8} />
-        <input id="global-search" value={q} onFocus={() => setOpen(true)} onChange={(e) => { setQ(e.target.value); setOpen(true); }} onKeyDown={(e) => { if (e.key === 'Enter' && q.trim()) go(`/search?q=${encodeURIComponent(q.trim())}`); }} placeholder="Leads, clients, projects, tasks, visits…" autoComplete="off" className="h-9 w-full rounded-full bg-transparent pl-10 pr-3 text-[13px] font-medium text-[var(--text)] outline-none placeholder:text-[var(--muted)] focus:bg-[var(--hover)]" />
+        <input id="global-search" value={q} onFocus={() => setOpen(true)} onChange={(e) => { setQ(e.target.value); setOpen(true); }} onKeyDown={(e) => { if (e.key === 'Enter' && q.trim()) go(`/search?q=${encodeURIComponent(q.trim())}`); }} aria-label="Search workspace" placeholder="Search workspace" autoComplete="off" className="h-9 w-full rounded-full bg-transparent pl-10 pr-3 text-[13px] font-medium text-[var(--text)] outline-none placeholder:text-[var(--muted)] focus:bg-[var(--hover)]" />
       </div>
       {open && q.trim().length >= 2 && (
         <div className="fo-dropdown absolute left-0 right-0 top-[calc(100%+14px)] z-[70] max-h-[420px] overflow-y-auto p-2 sm:min-w-[520px]">
@@ -223,7 +223,7 @@ function NotificationBell() {
   const router = useRouter();
   return (
     <div className="fo-topbar-segment flex shrink-0 items-center gap-3 py-2">
-      <div className="hidden sm:block"><span className="fo-topbar-label">Inbox</span><span className="mt-0.5 block text-[12px] font-semibold text-[var(--text)]">{notifications.unreadCount ? `${notifications.unreadCount} unread` : 'All clear'}</span></div>
+      <div className="hidden lg:block"><span className="fo-topbar-label">Inbox</span><span className="mt-0.5 block text-[12px] font-semibold text-[var(--text)]">{notifications.unreadCount ? `${notifications.unreadCount} unread` : 'All clear'}</span></div>
       <Dropdown align="right" trigger={<button className="relative flex h-11 w-11 items-center justify-center rounded-full text-[var(--muted)] transition-colors hover:bg-[var(--hover)] hover:text-[var(--heading)]" aria-label={`Notifications${notifications.unreadCount ? `, ${notifications.unreadCount} unread` : ''}`}><Bell className="h-5 w-5" strokeWidth={1.8} />{notifications.unreadCount > 0 && <span aria-hidden="true" className="pointer-events-none absolute -right-1 -top-1 flex h-5 min-w-5 items-center justify-center rounded-full border-2 border-[var(--solid-strong)] bg-[var(--primary)] px-1 text-[10px] font-bold leading-none tabular-nums text-[var(--on-primary)]">{notifications.unreadCount}</span>}</button>}
         items={[
           ...(notifications.items.length ? notifications.items.slice(0, 6).map((n) => ({ label: <span className="block max-w-[280px]"><span className="block truncate text-[13px] font-semibold">{n.title}</span><span className="block truncate text-[11px] text-[var(--muted)]">{n.body}</span><span className="text-[10px] text-[var(--muted)]">{fmtRelative(n.createdAt)}</span></span>, onClick: async () => { await notifications.markRead([n.id]); if (n.link) router.push(n.link); } })) : [{ label: 'No unread notifications', disabled: true }]),
@@ -290,12 +290,12 @@ function BottomNav({ setMobileOpen }) {
     isEmployee ? NAV[9] : NAV[8],
   ].filter((n) => can(n.module));
   return (
-    <nav className="fo-mobile-dock fixed z-40 flex items-center justify-around px-1.5 py-1.5 lg:hidden" aria-label="Mobile navigation">
+    <nav className="fo-mobile-dock fixed z-40 flex items-center justify-around px-1.5 lg:hidden" aria-label="Mobile navigation">
       {items.map((n) => {
         const active = isActive(pathname, n.href);
-        return <Link key={n.href} href={n.href} aria-label={n.label} className={cn('flex min-w-0 flex-1 flex-col items-center gap-1 rounded-2xl py-1 text-[9px] font-bold', active && 'is-active')}><span className={cn('fo-mobile-icon flex h-9 w-9 items-center justify-center rounded-full transition-colors', active && 'text-[var(--on-primary)]')}><n.icon className="h-[18px] w-[18px]" strokeWidth={1.8} /></span><span className="max-w-full truncate px-1">{n.label.split(' ')[0]}</span></Link>;
+        return <Link key={n.href} href={n.href} aria-label={n.label} className={cn('flex min-w-0 flex-1 flex-col items-center gap-0.5 rounded-2xl py-1 text-[10px] font-semibold', active && 'is-active')}><span className={cn('fo-mobile-icon flex h-9 w-9 items-center justify-center rounded-full transition-colors', active && 'text-[var(--on-primary)]')}><n.icon className="h-[18px] w-[18px]" strokeWidth={1.8} /></span><span className="max-w-full px-0.5 text-center leading-tight">{n.label.split(' ')[0]}</span></Link>;
       })}
-      <button type="button" onClick={() => setMobileOpen(true)} className="flex min-w-0 flex-1 flex-col items-center gap-1 rounded-2xl py-1 text-[9px] font-bold"><span className="flex h-9 w-9 items-center justify-center"><MoreHorizontal className="h-[18px] w-[18px]" /></span>More</button>
+      <button type="button" onClick={() => setMobileOpen(true)} className="flex min-w-0 flex-1 flex-col items-center gap-0.5 rounded-2xl py-1 text-[10px] font-semibold"><span className="flex h-9 w-9 items-center justify-center"><MoreHorizontal className="h-[18px] w-[18px]" /></span>More</button>
     </nav>
   );
 }

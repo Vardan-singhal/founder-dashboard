@@ -286,7 +286,7 @@ function DocumentEditor({ storageKey, kind, onHistory }) {
           </Card>
         </div>
         <Card title={`Live ${kind} preview`} icon={Eye} subtitle={template.name} className="min-w-0 lg:sticky lg:top-[108px]">
-          {previewError ? <p role="alert" className="text-sm text-red-500">{previewError}</p> : !pages.length ? <p className="text-sm text-[var(--muted)]">Preparing preview…</p> : <div className="max-h-[78vh] space-y-3 overflow-auto bg-slate-200/60 p-3 dark:bg-slate-900/50">
+          {previewError ? <p role="alert" className="text-sm text-red-500">{previewError}</p> : !pages.length ? <p className="text-sm text-[var(--muted)]">Preparing preview…</p> : <div className="fo-document-preview space-y-3 bg-slate-200/60 p-2 dark:bg-slate-900/50 lg:max-h-[78vh] lg:overflow-auto lg:p-3">
             {pages.map((page, index) => <div key={index}>
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src={typeof page === 'string' ? page : page.image} alt={`${label} preview, page ${index + 1}`} className="mx-auto block w-full bg-white shadow-sm" />

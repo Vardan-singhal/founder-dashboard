@@ -1,5 +1,6 @@
 import { Plus_Jakarta_Sans } from 'next/font/google';
 import './globals.css';
+import './mobile.css';
 import { Providers } from '@/components/Providers';
 
 const jakarta = Plus_Jakarta_Sans({

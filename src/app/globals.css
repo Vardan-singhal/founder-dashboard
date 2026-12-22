@@ -405,40 +405,6 @@ select.fo-input { padding-right: 34px; }
   .fo-topbar-segment + .fo-topbar-segment::before { top: 18px; bottom: 18px; }
 }
 
-/* Keep glass styling on phones without stacking many expensive blur layers. */
-@media (max-width: 767px) {
-  :root:not(.dark) { --glass: rgba(255, 255, 255, 0.82); --glass-soft: rgba(255, 255, 255, 0.70); }
-  :root.dark { --glass: rgba(36, 32, 68, .92); --glass-strong: rgba(42, 36, 80, .97); --glass-soft: rgba(42, 36, 80, .75); }
-  .fo-glass, .fo-glass-strong, .fo-glass-soft, .fo-card, .fo-table-wrap, .fo-kanban-column, .fo-kanban-card,
-  .fo-topbar, .fo-mobile-dock, .fo-dock, .fo-modal, .fo-drawer, .auth-shell { -webkit-backdrop-filter: none; backdrop-filter: none; }
-  body { background-attachment: scroll; min-height: 100dvh; }
-  .fo-topbar, .fo-mobile-dock { background: var(--solid-strong); }
-  .fo-modal, .fo-drawer, .fo-mobile-sidebar { background: var(--solid-fallback); }
-  .fo-topbar .fo-dropdown {
-    position: fixed;
-    inset: calc(82px + env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) auto max(12px, env(safe-area-inset-left));
-    width: auto;
-    min-width: 0;
-    max-height: calc(100dvh - 180px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
-    margin-top: 0;
-    overflow-y: auto;
-    overscroll-behavior: contain;
-  }
-  .fo-input, .fo-topbar input, .fo-topbar select { font-size: 16px; min-width: 0; }
-  .fo-btn { max-width: 100%; white-space: normal; text-align: center; line-height: 1.25; }
-  .fo-btn:not(.fo-btn-xs):not(.fo-btn-sm) { min-height: 44px; }
-  .fo-card, .fo-panel, .fo-table-wrap, .fo-kanban-column { min-width: 0; }
-  .fo-segmented { flex-wrap: wrap; }
-  .fo-segmented button { flex-shrink: 0; padding-left: 10px; padding-right: 10px; }
-  .fo-card p, .fo-panel p, .fo-toast { overflow-wrap: anywhere; }
-  .fo-calendar-cell { min-width: 0; min-height: 68px; }
-  .fo-modal { max-height: calc(100dvh - env(safe-area-inset-top) - 8px); }
-  .fo-overlay-footer { padding-bottom: max(16px, env(safe-area-inset-bottom)); }
-  .fo-drawer { padding-top: env(safe-area-inset-top); }
-  .fo-table-wrap, .fo-kanban-column { max-width: 100%; }
-  .fo-auth-page .auth-shell { min-height: calc(100dvh - 48px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); }
-
-}
 @media (prefers-reduced-transparency: reduce) {
   .bg-white { background-color: var(--solid-strong); }
   .dark .dark\:bg-slate-800 { background-color: var(--solid-strong); }
@@ -464,20 +430,3 @@ select.fo-input { padding-right: 34px; }
 .dark .fo-badge-warning { background: color-mix(in srgb, var(--warning) 14%, transparent); }
 .dark .fo-badge-danger { background: color-mix(in srgb, var(--danger) 14%, transparent); }
 .dark .fo-badge-info { background: color-mix(in srgb, var(--info) 14%, transparent); }
-
-/* Standalone web apps use the full device viewport, including the system insets. */
-html { background-color: var(--page); }
-@media (max-width: 1023px) {
-  .fo-topbar { top: calc(12px + env(safe-area-inset-top)); left: max(12px, env(safe-area-inset-left)); right: max(12px, env(safe-area-inset-right)); }
-  .fo-app-main { padding-top: calc(100px + env(safe-area-inset-top)); padding-bottom: calc(112px + env(safe-area-inset-bottom)); padding-left: max(12px, env(safe-area-inset-left)); padding-right: max(12px, env(safe-area-inset-right)); }
-  .fo-mobile-dock { left: max(12px, env(safe-area-inset-left)); right: max(12px, env(safe-area-inset-right)); bottom: calc(12px + env(safe-area-inset-bottom)); }
-  .fo-mobile-sidebar { top: calc(12px + env(safe-area-inset-top)); bottom: calc(12px + env(safe-area-inset-bottom)); left: max(12px, env(safe-area-inset-left)); max-width: calc(100vw - 24px - env(safe-area-inset-left) - env(safe-area-inset-right)); }
-  .fo-toast-stack { bottom: calc(96px + env(safe-area-inset-bottom)); }
-  .fo-auth-page { padding-top: max(24px, env(safe-area-inset-top)); padding-bottom: max(24px, env(safe-area-inset-bottom)); padding-left: max(16px, env(safe-area-inset-left)); padding-right: max(16px, env(safe-area-inset-right)); }
-}
-@media (max-width: 639px) {
-  .fo-topbar-label { font-size: 9px; }
-  .fo-topbar-segment { padding-left: 4px; padding-right: 4px; }
-  .fo-topbar #global-search { padding-right: 4px; padding-left: 32px; }
-  .fo-hero-title { font-size: 32px; }
-}

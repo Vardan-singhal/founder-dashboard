@@ -1,4 +1,5 @@
 'use client';
+import { DataTable } from '@/components/DataTable';
 import Link from 'next/link';
 import { Users, FolderKanban, Globe, CheckSquare, AlertTriangle, MapPin, CalendarDays, Bell, Zap, ArrowRight, BarChart3, CalendarClock } from 'lucide-react';
 import { ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, Cell } from 'recharts';
@@ -43,7 +44,7 @@ export default function DashboardPage() {
       </HeroPanel>
 
       {loading && !data ? <SkeletonCards /> : (
-        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <div className="fo-stat-grid grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
           <StatCard label={isEmployee ? 'My active leads' : 'Active leads'} value={s.activeLeads} icon={Users} hint={`${s.wonLeads || 0} won`} href="/leads" />
           {isEmployee
             ? <StatCard label="My open tasks" value={s.openTasks} icon={CheckSquare} hint={`${s.delayedTasks || 0} delayed`} tone={s.delayedTasks ? 'peach' : 'indigo'} href="/tasks" />
@@ -83,12 +84,13 @@ export default function DashboardPage() {
           {!isEmployee && (
             <Card title="Team workload" subtitle="Open work per person" icon={Users} padded={false} dense>
               {loading && !data ? <SkeletonList className="p-6" /> : !data.workload.length ? <EmptyState title="No team members yet" className="m-4" /> : (
-                <div className="overflow-x-auto">
-                  <table className="fo-table min-w-[620px]">
-                    <thead><tr><th>Member</th><th className="text-right">Active leads</th><th className="text-right">Open tasks</th><th className="text-right">Delayed</th><th className="text-right">Visits today</th></tr></thead>
-                    <tbody>{data.workload.map((w) => <tr key={w.userId}><td><Link href={`/employees/${w.userId}`} className="font-bold hover:text-[var(--link)]">{w.name}</Link><span className="ml-2 text-[11px] capitalize text-[var(--muted)]">{w.role}</span></td><td className="tabular text-right">{w.activeLeads}</td><td className="tabular text-right">{w.openTasks}</td><td className="text-right">{w.delayedTasks ? <Badge color="danger">{w.delayedTasks}</Badge> : '0'}</td><td className="tabular text-right">{w.visitsToday}</td></tr>)}</tbody>
-                  </table>
-                </div>
+                <DataTable embedded rows={data.workload} rowKey="userId" columns={[
+                  { key: 'name', header: 'Member', mobile: 'title', render: (w) => <div className="min-w-0"><Link href={`/employees/${w.userId}`} className="font-bold hover:text-[var(--link)]">{w.name}</Link><span className="ml-2 text-[11px] capitalize text-[var(--muted)]">{w.role}</span></div> },
+                  { key: 'activeLeads', header: 'Active leads', className: 'text-right' },
+                  { key: 'openTasks', header: 'Open tasks', className: 'text-right' },
+                  { key: 'delayedTasks', header: 'Delayed', className: 'text-right', render: (w) => w.delayedTasks ? <Badge color="danger">{w.delayedTasks}</Badge> : '0' },
+                  { key: 'visitsToday', header: 'Visits today', className: 'text-right' },
+                ]} />
               )}
             </Card>
           )}

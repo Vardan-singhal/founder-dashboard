@@ -1,5 +1,5 @@
 /* Founder OS service worker: app-shell caching + offline fallback. API calls are never cached. */
-const VERSION = 'founderos-v4';
+const VERSION = 'founderos-v5';
 const SHELL = ['/offline.html', '/manifest.json', '/icons/icon-192.png', '/icons/icon-512.png', '/icons/icon-maskable-512.png', '/icons/apple-touch-icon.png'];
 
 self.addEventListener('install', (e) => {

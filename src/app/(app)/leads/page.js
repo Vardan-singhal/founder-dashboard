@@ -65,7 +65,7 @@ function Leads() {
         {!isEmployee && <label className="flex h-10 items-center gap-2 rounded-lg border border-slate-300 px-3 text-sm dark:border-slate-600"><Checkbox checked={filters.unassigned} onChange={(e) => setFilters({ ...filters, unassigned: e.target.checked })} label="Unassigned only" /></label>}
       </div>
       {view === 'board' ? (
-        board.error && !board.data ? <ErrorState error={board.error} onRetry={board.refetch} /> : board.loading && !board.data ? <div className="flex gap-4">{[1, 2, 3, 4].map((i) => <Skeleton key={i} className="h-80 w-72 shrink-0" />)}</div> : (
+        board.error && !board.data ? <ErrorState error={board.error} onRetry={board.refetch} /> : board.loading && !board.data ? <div className="fo-board-loading flex gap-4">{[1, 2, 3, 4].map((i) => <Skeleton key={i} className="h-80 w-72 shrink-0" />)}</div> : (
           <KanbanBoard columns={columns} onMove={onMove} canDrag={() => can('leads', 'edit')} onCardClick={(l) => router.push(`/leads/${l.id}`)} renderCard={(l) => {
             const missed = l.followUps?.some((f) => isFollowUpMissed(f, now)); const stalled = isLeadStalled(l, settings?.stalledLeadDays, now);
             return <div className="space-y-2"><div className="flex items-start justify-between gap-2"><p className="text-sm font-semibold text-slate-900 dark:text-white">{l.name}</p>{l.assigneeId ? <Avatar name={l.assigneeName} size="xs" color={people.find((u) => u.id === l.assigneeId)?.avatarColor} /> : <Badge color="amber">Unassigned</Badge>}</div><p className="text-xs text-slate-500">{l.company || labelOf(LEAD_SOURCES, l.source)}</p>
