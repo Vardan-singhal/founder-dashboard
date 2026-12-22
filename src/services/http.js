@@ -3,6 +3,9 @@ import { USE_MOCK_DATA, USE_COOKIE_SESSION, API_BASE_URL, STORAGE_KEYS } from '@
 
 export class HttpError extends Error { constructor(status, message, code, details) { super(message); this.status = status; this.code = code || 'ERROR'; this.details = details; } }
 export const isNetworkError = (e) => e?.code === 'NETWORK' || e?.status === 0 || e?.name === 'TypeError';
+export function inInstalledApp() {
+  return typeof window !== 'undefined' && (window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true);
+}
 export const getToken = () => (typeof window === 'undefined' ? null : localStorage.getItem(STORAGE_KEYS.token));
 export const setToken = (t) => { if (typeof window === 'undefined') return; if (t) localStorage.setItem(STORAGE_KEYS.token, t); else localStorage.removeItem(STORAGE_KEYS.token); };
 
@@ -19,7 +22,7 @@ function buildUrl(path, params) {
 async function viaHttp(method, path, params, body, headers = {}) {
   const token = USE_COOKIE_SESSION ? null : getToken(); let res;
   const multipart = body instanceof FormData;
-  try { res = await fetch(buildUrl(path, params), { method, headers: { ...(!multipart ? { 'Content-Type': 'application/json' } : {}), Accept: 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}), ...headers }, body: multipart ? body : body !== undefined ? JSON.stringify(body) : undefined, credentials: 'include' }); }
+  try { res = await fetch(buildUrl(path, params), { method, headers: { ...(!multipart ? { 'Content-Type': 'application/json' } : {}), Accept: 'application/json', ...(USE_COOKIE_SESSION && inInstalledApp() ? { 'X-Founder-Client': 'pwa' } : {}), ...(token ? { Authorization: `Bearer ${token}` } : {}), ...headers }, body: multipart ? body : body !== undefined ? JSON.stringify(body) : undefined, credentials: 'include' }); }
   catch (e) { throw new HttpError(0, 'Network error. Check your connection.', 'NETWORK'); }
   const json = await res.json().catch(() => ({}));
   if (!res.ok) throw new HttpError(res.status, json.error?.message || res.statusText || 'Request failed', json.error?.code, json.error?.details);

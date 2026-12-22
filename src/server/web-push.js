@@ -72,7 +72,7 @@ export async function pushRequest({ user, session, path, body }) {
     if (!validKey(keys?.p256dh, 65) || !validKey(keys?.auth, 16) || Buffer.from(keys.p256dh, 'base64url')[0] !== 4) {
       throw new ApiError(422, 'Invalid browser push keys.');
     }
-    await collection.updateOne({ _id }, { $set: { companyId: scope.companyId, userId: scope.userId, sessionId: scope.sessionId, value: { endpoint, keys: { p256dh: keys.p256dh, auth: keys.auth } }, expiresAt: session.expiresAt } }, { upsert: true });
+    await collection.updateOne({ _id }, { $set: { companyId: scope.companyId, userId: scope.userId, sessionId: scope.sessionId, value: { endpoint, keys: { p256dh: keys.p256dh, auth: keys.auth } }, expiresAt: session.absoluteExpiresAt || session.expiresAt } }, { upsert: true });
     return { enabled: true };
   }
   throw new ApiError(404, 'Push endpoint not found.');

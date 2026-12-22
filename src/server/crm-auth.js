@@ -6,6 +6,8 @@ import { ApiError } from '@/mock';
 const deriveKey = promisify(scrypt);
 const scryptOptions = { N: 2 ** 17, r: 8, p: 1, maxmem: 160 * 1024 * 1024 };
 const sessionLifetime = 7 * 24 * 60 * 60;
+const webIdleMs = 60 * 60 * 1000;
+const maxActivityDelayMs = 15_000;
 export const digest = (value) => createHash('sha256').update(value).digest('hex');
 export const crmId = (prefix = 'id') => `${prefix}_${randomBytes(16).toString('hex')}`;
 
@@ -40,8 +42,38 @@ export function crmOrigin(request) {
   return new URL(`${protocol}//${host}`).origin;
 }
 
+function sessionMode(request) {
+  return request.headers.get('x-founder-client') === 'pwa' ? 'pwa' : 'web';
+}
+
 function cookieName(request) {
-  return crmOrigin(request).startsWith('https:') ? '__Host-founder_session' : 'founder_session';
+  const prefix = crmOrigin(request).startsWith('https:') ? '__Host-' : '';
+  return prefix + (sessionMode(request) === 'pwa' ? 'founder_session' : 'founder_web_session');
+}
+
+export function sessionScope(request, token) {
+  return { _id: token, mode: sessionMode(request) === 'web' ? 'web' : { $in: ['pwa', null] } };
+}
+
+export async function webSessionStatus(sessions, session, activityDelay) {
+  if (session.mode !== 'web') return { remainingMs: null };
+  const now = Date.now();
+  let current = session;
+  if (activityDelay !== undefined) {
+    if (!Number.isInteger(activityDelay) || activityDelay < 0 || activityDelay > maxActivityDelayMs) {
+      throw new ApiError(422, 'Invalid activity timestamp.');
+    }
+    const expiresAt = new Date(Math.min(now - activityDelay + webIdleMs, session.absoluteExpiresAt.getTime()));
+    current = await sessions.findOneAndUpdate(
+      { _id: session._id, mode: 'web', expiresAt: { $gt: new Date(now) } },
+      { $max: { expiresAt } },
+      { returnDocument: 'after', projection: { expiresAt: 1 } },
+    );
+  }
+  if (!current || current.expiresAt.getTime() <= now) {
+    throw new ApiError(401, 'Session expired. Please sign in again.');
+  }
+  return { remainingMs: current.expiresAt.getTime() - now };
 }
 
 export function sessionToken(request) {
@@ -51,12 +83,15 @@ export function sessionToken(request) {
 
 export async function issueSession(request, sessions, user, credential, data, previous) {
   const token = randomBytes(32).toString('hex');
-  const expiresAt = new Date(Date.now() + sessionLifetime * 1000);
+  const now = Date.now();
+  const mode = sessionMode(request);
+  const absoluteExpiresAt = new Date(now + sessionLifetime * 1000);
+  const expiry = mode === 'web' ? { absoluteExpiresAt, expiresAt: new Date(now + webIdleMs) } : { expiresAt: absoluteExpiresAt };
   await sessions.insertOne({
     _id: digest(token), companyId: user.companyId, userId: user.id,
-    credential: digest(credential), expiresAt,
+    credential: digest(credential), mode, ...expiry,
   });
-  if (previous) await sessions.deleteOne({ _id: previous });
+  if (previous) await sessions.deleteOne(sessionScope(request, previous));
   return sessionResponse(request, data, token, sessionLifetime);
 }
 

@@ -11,7 +11,7 @@ import { requestPasswordReset, resetPassword } from './password-reset';
 import { getDb } from '@/db';
 import {
   crmId, crmOrigin, digest, emailAddress, hashPassword, issueSession, rateLimit,
-  sessionResponse, sessionToken, verifyPassword,
+  sessionResponse, sessionScope, sessionToken, verifyPassword, webSessionStatus,
 } from './crm-auth';
 import {
   invitationCooldown, requireStaffPasswordChange, sendStaffInvitation,
@@ -172,7 +172,7 @@ function invitationDetails(state, member, credential) {
 
 async function authenticated(request, { workspaces, sessions, limits }, path, query, body, token) {
   if (!token) throw expired();
-  const session = await sessions.findOne({ _id: token, expiresAt: { $gt: new Date() } });
+  const session = await sessions.findOne({ ...sessionScope(request, token), expiresAt: { $gt: new Date() } });
   if (!session) throw expired();
   const workspace = await workspaces.findOne({ _id: session.companyId });
   const outcome = await runWorkspaceRequest(workspaces, workspace, async (state, revision) => {
@@ -194,6 +194,9 @@ async function authenticated(request, { workspaces, sessions, limits }, path, qu
         return { signInRequired: true };
       }
       return { user, newCredential: state.passwords[user.id] };
+    }
+    if (path === '/auth/session' && ['GET', 'POST'].includes(request.method)) {
+      return { sessionStatus: true };
     }
     if (user.mustChangePassword && !(path === '/auth/me' && request.method === 'GET')) {
       throw new ApiError(403, 'Change your temporary password before opening the CRM.', 'PASSWORD_CHANGE_REQUIRED');
@@ -307,6 +310,10 @@ async function authenticated(request, { workspaces, sessions, limits }, path, qu
     return { data };
   });
 
+  if (outcome.sessionStatus) {
+    const delay = request.method === 'POST' ? body.activityDelay ?? null : undefined;
+    return NextResponse.json({ data: await webSessionStatus(sessions, session, delay) }, { headers: noStore });
+  }
   if (outcome.signInRequired) {
     await sessions.deleteMany({ companyId: session.companyId, userId: session.userId, credential: session.credential }).catch((error) => {
       console.warn('Expired staff sessions could not be removed', { code: error.code || error.name });
@@ -365,8 +372,8 @@ export async function crmRequest(request, { params }) {
     if (isPost && path === '/auth/login') return await login(request, collections, body, token);
     if (isPost && path === '/auth/logout') {
       if (token) {
-        await collections.sessions.deleteOne({ _id: token });
-        await getDb().collection('crm_push_subscriptions').deleteMany({ sessionId: token });
+        const result = await collections.sessions.deleteOne(sessionScope(request, token));
+        if (result.deletedCount) await getDb().collection('crm_push_subscriptions').deleteMany({ sessionId: token });
       }
       return sessionResponse(request, { ok: true });
     }
