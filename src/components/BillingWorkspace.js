@@ -7,10 +7,12 @@ import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/context/ToastContext';
 import { Button, Card, Field, Input, PageHeader, Select, Textarea, EmptyState } from '@/components/ui';
 import { RequireModule } from '@/components/layout/AppShell';
+import { BillingHistory } from '@/components/BillingHistory';
+import { billingService } from '@/services/billing';
 import { BillingPdfActions } from '@/components/BillingPdfActions';
 import { clientsService } from '@/services';
 import { uid } from '@/lib/utils';
-import { analyzeStoredInvoice, createInvoicePdf, invoiceTemplateStorage, invoiceTotal, money, readInvoiceSample, renderInvoice, invoiceLineAmount, invoiceGrandTotal, invoiceAdjustments, invoiceSummaryValue } from '@/lib/invoices';
+import { analyzeStoredInvoice, createInvoicePdf, downloadInvoicePdf, invoiceTemplateStorage, invoiceTotal, money, readInvoiceSample, renderInvoice, invoiceLineAmount, invoiceGrandTotal, invoiceAdjustments, invoiceSummaryValue } from '@/lib/invoices';
 
 const today = () => format(new Date(), 'yyyy-MM-dd');
 const documentNumber = (prefix) => prefix + '-' + today().replaceAll('-', '') + '-' + uid('doc').slice(4).toUpperCase();
@@ -27,17 +29,26 @@ function isAmount(value) {
 
 export function BillingWorkspace({ kind }) {
   const moduleKey = kind === 'quotation' ? 'quotations' : 'invoices';
-  return <RequireModule module={moduleKey}><RequireModule module={moduleKey} action="create"><RequireModule module="clients"><BillingDocument kind={kind} /></RequireModule></RequireModule></RequireModule>;
+  return <RequireModule module={moduleKey}><RequireModule module="clients"><BillingDocument kind={kind} /></RequireModule></RequireModule>;
 }
 
 function BillingDocument({ kind }) {
-  const { user, company } = useAuth();
+  const { user, company, can } = useAuth();
   const accountKey = `${company?.id}:${user.id}`;
   const storageKey = kind === 'quotation' ? `quotations:${accountKey}` : accountKey;
-  return <DocumentEditor key={storageKey} storageKey={storageKey} kind={kind} />;
+  return <BillingTabs key={storageKey} storageKey={storageKey} kind={kind} canCreate={can(kind === 'quotation' ? 'quotations' : 'invoices', 'create')} />;
 }
 
-function DocumentEditor({ storageKey, kind }) {
+function BillingTabs({ storageKey, kind, canCreate }) {
+  const [history, setHistory] = useState(!canCreate);
+  return <>
+    {canCreate && <div hidden={history}><DocumentEditor storageKey={storageKey} kind={kind} onHistory={() => setHistory(true)} /></div>}
+    {(history || !canCreate) && <BillingHistory storageKey={storageKey} kind={kind} onBack={canCreate ? () => setHistory(false) : undefined} />}
+  </>;
+}
+
+function DocumentEditor({ storageKey, kind, onHistory }) {
+  const { user } = useAuth();
   const quotation = kind === 'quotation';
   const title = quotation ? 'Quotations' : 'Invoices';
   const label = quotation ? 'Quotation' : 'Invoice';
@@ -52,6 +63,8 @@ function DocumentEditor({ storageKey, kind }) {
   const [analysisError, setAnalysisError] = useState('');
   const [generating, setGenerating] = useState(false);
   const [generated, setGenerated] = useState(null);
+  const [pending, setPending] = useState(null);
+  const saving = useRef(false);
   const [clients, setClients] = useState([]);
   const [clientError, setClientError] = useState('');
   const [clientLoading, setClientLoading] = useState(true);
@@ -178,29 +191,45 @@ function DocumentEditor({ storageKey, kind }) {
     adjustments.every((field) => !values[field.key] || isAmount(values[field.key])) && invoiceTotal(items, layout) > 0 && Number.isFinite(total) && total >= 0;
 
   async function generate() {
+    if (saving.current) return;
+    saving.current = true;
     setGenerating(true);
     try {
-      const images = await renderInvoice(template, invoice);
-      const prefix = layout.fields.find((field) => field.key === 'number')?.prefix;
-      const number = prefix ? prefix + '-' + values.number : values.number || documentNumber(numberPrefix);
-      const file = await createInvoicePdf(template, images, number, kind);
-      setGenerated({ client, file, kind, label, number });
+      let document = pending;
+      if (!document) {
+        const images = await renderInvoice(template, invoice);
+        const prefix = layout.fields.find((field) => field.key === 'number')?.prefix;
+        const number = prefix ? prefix + '-' + values.number : values.number || documentNumber(numberPrefix);
+        const file = await createInvoicePdf(template, images, number, kind);
+        document = { id: crypto.randomUUID(), client, file, kind, label, number, currency, total, creatorName: user.name };
+        setPending(document);
+      }
+      await billingService.saveDocument(document, storageKey);
+      setPending(null);
+      setGenerated(document);
+      toast.success(label + ' saved to generated ' + title.toLowerCase() + '.');
+      window.dispatchEvent(new Event('founderos:workspace-updated'));
     } catch (error) {
       toast.error(error);
     } finally {
+      saving.current = false;
       setGenerating(false);
     }
   }
 
-  const uploadButton = <Button variant="secondary" icon={Upload} loading={uploading} onClick={() => fileInput.current?.click()}>{template ? 'Replace sample' : 'Upload sample'}</Button>;
+  const uploadButton = <Button variant="secondary" icon={Upload} loading={uploading} disabled={generating || !!pending} onClick={() => fileInput.current?.click()}>{template ? 'Replace sample' : 'Upload sample'}</Button>;
 
   return <div>
     <input ref={fileInput} type="file" multiple accept=".pdf,.png,.jpg,.jpeg,.webp" onChange={upload} className="hidden" />
-    <PageHeader title={title} subtitle={`Upload a sample to detect its fields and create ${title.toLowerCase()} for your clients.`} actions={template && <>
-      <Button icon={Plus} variant="secondary" disabled={uploading} onClick={resetInvoice}>{`New ${kind}`}</Button>
+    <PageHeader title={title} subtitle={`Upload a sample to detect its fields and create ${title.toLowerCase()} for your clients.`} actions={<>
+      <Button variant="secondary" icon={ClipboardList} disabled={generating} onClick={onHistory}>Show generated {title.toLowerCase()}</Button>
+      {template && <>
+      <Button icon={Plus} variant="secondary" disabled={uploading || generating} onClick={() => { setPending(null); resetInvoice(); }}>{`New ${kind}`}</Button>
       {uploadButton}
-      <Button icon={FileText} disabled={!valid || !!previewError} loading={generating} onClick={generate}>Generate PDF</Button>
+      <Button icon={FileText} disabled={!pending && (!valid || !!previewError)} loading={generating} onClick={generate}>{pending ? 'Retry save' : 'Generate PDF'}</Button>
+    </>}
     </>} />
+    {pending && !generating && <div role="alert" className="mb-4 rounded-xl border border-[var(--divider)] p-4 text-sm text-[var(--text)]">The PDF was generated but has not been saved yet. Retry saving to keep it in history, or choose New {kind} to start another document. <Button size="sm" variant="secondary" onClick={() => downloadInvoicePdf(pending.file)}>Download unsaved PDF</Button></div>}
     {analysisError && <div role="alert" className="mb-4 rounded-xl border border-red-500/25 bg-red-500/10 p-4 text-sm text-[var(--text)]">{analysisError}</div>}
     {loading || uploading ? <Card><div role="status" className="flex items-center gap-3 py-6 text-sm text-[var(--muted)]"><Loader2 className="h-5 w-5 animate-spin" />{uploadProgress || `Loading ${kind} template…`}</div></Card> :
       !template ? <Card><EmptyState icon={DocumentIcon} title={`Upload your ${kind} sample`} description="Choose a single- or multi-page PDF, or select multiple PNG, JPEG or WebP page images. Fields and line-item columns will be detected across the sample." action={uploadButton} /></Card> :
@@ -252,7 +281,7 @@ function DocumentEditor({ storageKey, kind }) {
               </div>}
               {adjustments.length > 0 && <div className="flex items-center justify-between text-sm text-[var(--muted)]"><span>Subtotal</span><span>{money(invoiceTotal(items, layout), currency)}</span></div>}
               <div className="flex items-center justify-between gap-3 border-t border-[var(--divider)] pt-4 text-sm font-bold"><span>Total amount</span><span className="text-xl">{money(total, currency)}</span></div>
-              <Button className="w-full" icon={FileText} disabled={!valid || !!previewError} loading={generating} onClick={generate}>{`Generate ${kind}`}</Button>
+              <Button className="w-full" icon={FileText} disabled={!pending && (!valid || !!previewError)} loading={generating} onClick={generate}>{pending ? 'Retry save' : `Generate ${kind}`}</Button>
             </div>
           </Card>
         </div>
@@ -266,6 +295,6 @@ function DocumentEditor({ storageKey, kind }) {
           </div>}
         </Card>
       </div>}
-    {generated && <BillingPdfActions generated={generated} onClose={() => setGenerated(null)} />}
+    {generated && <BillingPdfActions generated={generated} onClose={() => setGenerated(null)} onHistory={() => { setGenerated(null); onHistory(); }} />}
   </div>;
 }

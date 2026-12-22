@@ -5,6 +5,7 @@ import { inTeam, scopedClients, scopedLeads, scopedMeetings, scopedProjects, sco
 import { ensureDepartments, meetingAttendeeIds } from '@/mock/departments';
 import { crmCollections, runWorkspaceRequest } from './crm-store';
 import { readBillingEmail, sendBillingPdf } from './billing-email';
+import { billingDocumentRequest } from './billing-documents';
 import { pushRequest } from './web-push';
 import { requestPasswordReset, resetPassword } from './password-reset';
 import { getDb } from '@/db';
@@ -209,6 +210,10 @@ async function authenticated(request, { workspaces, sessions, limits }, path, qu
       return { push: { user, session, path, body } };
     }
 
+    if (path.startsWith('/billing/documents')) {
+      return { billingDocuments: { user, session, state, method: request.method, path, query, body } };
+    }
+
     if (path === '/billing/email' && request.method === 'POST') {
       const moduleKey = body.kind === 'quotation' ? 'quotations' : 'invoices';
       const permissions = state.workspaceConfig[user.companyId]?.permissions[user.role];
@@ -318,6 +323,9 @@ async function authenticated(request, { workspaces, sessions, limits }, path, qu
   if (path === '/company' && request.method === 'DELETE') {
     return sessionResponse(request, outcome.data);
   }
+  if (outcome.billingDocuments) {
+    return NextResponse.json({ data: await billingDocumentRequest(outcome.billingDocuments) }, { headers: noStore });
+  }
   if (outcome.billingEmail) {
     await rateLimit(request, limits, `billing-email:${session.companyId}:${session.userId}`, 20, 600);
     const data = await sendBillingPdf(outcome.billingEmail);
@@ -336,6 +344,7 @@ export async function crmRequest(request, { params }) {
   const billingEmail = isPost && path === '/billing/email';
   const headers = publicEnquiry ? enquiryHeaders(request) : noStore;
   try {
+    if (path === '/billing/document-generated') throw new ApiError(404, 'Endpoint not found.');
     if (path === '/demo/reset') throw new ApiError(404, 'This endpoint is available only in demo mode.');
     const publicAuth = isPost && ['/auth/register', '/auth/login', '/auth/logout', '/auth/forgot-password', '/auth/reset-password'].includes(path);
     const token = sessionToken(request);

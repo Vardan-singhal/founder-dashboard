@@ -9,16 +9,18 @@ import { downloadInvoicePdf } from '@/lib/invoices';
 import { billingService } from '@/services/billing';
 import { Button, Modal } from '@/components/ui';
 
-export function BillingPdfActions({ generated, onClose }) {
+export function BillingPdfActions({ generated, onClose, onHistory, mayEmail = true, initialShare = false }) {
   const toast = useToast();
-  const [sharing, setSharing] = useState(false);
+  const [sharing, setSharing] = useState(initialShare);
   const [sending, setSending] = useState(false);
   const [emailAccepted, setEmailAccepted] = useState(false);
   const [manualWhatsApp, setManualWhatsApp] = useState(false);
   const emailInFlight = useRef(false);
   const { client, file, kind, label, number } = generated;
   const wa = whatsappChat(client.phone, `Hi ${client.name || 'there'}, please find attached ${kind} ${number}.`);
-  const emailUnavailable = !USE_COOKIE_SESSION ? 'Email sharing is available in the live CRM.'
+  const emailUnavailable = !mayEmail ? 'You do not have permission to email this document.'
+    : client.deleted ? 'This client is no longer in the workspace.'
+    : !USE_COOKIE_SESSION ? 'Email sharing is available in the live CRM.'
     : !client.email?.trim() ? 'Add the client’s email address in Clients to send this PDF.'
     : file.size > MAX_BILLING_EMAIL_PDF_BYTES ? 'This PDF exceeds the 4 MiB email upload limit.' : '';
 
@@ -55,7 +57,7 @@ export function BillingPdfActions({ generated, onClose }) {
   return <Modal open onClose={() => { if (!sending) onClose(); }} title={sharing ? `Share ${kind}` : `${label} ready`}
     size="sm" footer={sharing
       ? <Button variant="secondary" disabled={sending} onClick={() => setSharing(false)}>Back</Button>
-      : <><Button variant="secondary" icon={Download} onClick={() => downloadInvoicePdf(file)}>Download</Button><Button icon={Share2} onClick={() => setSharing(true)}>Share</Button></>}>
+      : <>{onHistory && <Button variant="secondary" onClick={onHistory}>Show generated {kind}s</Button>}<Button variant="secondary" icon={Download} onClick={() => downloadInvoicePdf(file)}>Download</Button><Button icon={Share2} onClick={() => setSharing(true)}>Share</Button></>}>
     <p className="break-all text-sm font-medium text-[var(--heading)]">{file.name}</p>
     {sharing && <div className="mt-4 space-y-4">
       <div className="space-y-2">

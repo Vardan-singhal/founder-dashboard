@@ -2,6 +2,7 @@ import { BSON } from 'mongodb';
 import { getDb } from '@/db';
 import { ApiError } from '@/mock';
 import { deliverWorkspacePush } from './web-push';
+import { deleteBillingDocuments } from './billing-documents';
 
 const MAX_WORKSPACE_BYTES = 14 * 1024 * 1024;
 let indexes;
@@ -17,6 +18,10 @@ export async function crmCollections() {
     sessions.createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 }),
     sessions.createIndex({ companyId: 1, userId: 1 }),
     limits.createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 }),
+    db.collection('crm_billing_documents').createIndex({ companyId: 1, kind: 1, status: 1, createdAt: -1 }),
+    db.collection('crm_billing_documents').createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 }),
+    db.collection('crm_billing_chunks').createIndex({ documentId: 1, index: 1 }),
+    db.collection('crm_billing_chunks').createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 }),
     db.collection('crm_password_resets').createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 }),
     db.collection('crm_push_subscriptions').createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 }),
     db.collection('crm_push_subscriptions').createIndex({ companyId: 1, userId: 1 }),
@@ -36,8 +41,12 @@ export async function runWorkspaceRequest(workspaces, workspace, run) {
     const previousNotifications = new Set(state.notifications.map((notification) => notification.id));
     const output = await run(state, revision);
     if (!state.companies.length) {
-      const deleted = await workspaces.deleteOne({ _id, revision });
-      if (deleted.deletedCount) return output;
+      const deleted = await getDb().client.withSession((session) => session.withTransaction(async () => {
+        const result = await workspaces.deleteOne({ _id, revision }, { session });
+        if (result.deletedCount) await deleteBillingDocuments(_id, session);
+        return result.deletedCount;
+      }));
+      if (deleted) return output;
     } else {
       const next = BSON.serialize(state, { ignoreUndefined: true });
       if (previous.equals(next)) return output;

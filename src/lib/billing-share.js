@@ -1,3 +1,5 @@
+export const BILLING_CHUNK_BYTES = 1024 * 1024;
+export const MAX_BILLING_DOCUMENT_BYTES = 64 * 1024 * 1024;
 export const MAX_BILLING_EMAIL_PDF_BYTES = 4 * 1024 * 1024;
 
 export function whatsappChat(phone, message) {
