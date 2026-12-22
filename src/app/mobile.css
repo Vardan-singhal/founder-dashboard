@@ -48,8 +48,9 @@ html { background-color: var(--page); }
   }
   .fo-topbar-segment { padding-inline: 3px; }
   .fo-topbar-segment + .fo-topbar-segment::before { display: none; }
+  .fo-global-search { display: flex; align-items: center; }
   .fo-global-search .fo-topbar-label { display: none; }
-  .fo-global-search > .relative { margin-top: 0; }
+  .fo-global-search > .relative { width: 100%; margin-top: 0; }
   .fo-global-search #global-search {
     height: 42px;
     padding-left: 34px;
