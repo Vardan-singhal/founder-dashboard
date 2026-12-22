@@ -277,6 +277,7 @@ table, input[type="date"], input[type="datetime-local"], input[type="time"], tim
 /* Forms */
 .fo-input { width: 100%; min-height: 44px; border-radius: 14px; border: 1px solid var(--control-border); background: var(--input); color: var(--text); padding: 10px 13px; font-size: 14px; transition: border-color 180ms ease, box-shadow 180ms ease, background-color 180ms ease; }
 .fo-input.fo-input-icon { padding-left: 44px; }
+.fo-input.fo-password-input { padding-right: 44px; }
 .fo-input::placeholder { color: var(--muted); opacity: .82; }
 .fo-input:focus { outline: none; border-color: var(--blue); box-shadow: 0 0 0 4px color-mix(in srgb, var(--blue) 22%, transparent); background: var(--glass-strong); }
 .fo-input:disabled { opacity: .62; }

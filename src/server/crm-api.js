@@ -6,6 +6,7 @@ import { ensureDepartments, meetingAttendeeIds } from '@/mock/departments';
 import { crmCollections, runWorkspaceRequest } from './crm-store';
 import { readBillingEmail, sendBillingPdf } from './billing-email';
 import { pushRequest } from './web-push';
+import { requestPasswordReset, resetPassword } from './password-reset';
 import { getDb } from '@/db';
 import {
   crmId, crmOrigin, digest, emailAddress, hashPassword, issueSession, rateLimit,
@@ -336,7 +337,7 @@ export async function crmRequest(request, { params }) {
   const headers = publicEnquiry ? enquiryHeaders(request) : noStore;
   try {
     if (path === '/demo/reset') throw new ApiError(404, 'This endpoint is available only in demo mode.');
-    const publicAuth = isPost && ['/auth/register', '/auth/login', '/auth/logout'].includes(path);
+    const publicAuth = isPost && ['/auth/register', '/auth/login', '/auth/logout', '/auth/forgot-password', '/auth/reset-password'].includes(path);
     const token = sessionToken(request);
     if (!publicAuth && !publicEnquiry && !token) throw expired();
     if (billingEmail) assertRequestOrigin(request);
@@ -344,6 +345,13 @@ export async function crmRequest(request, { params }) {
     const query = Object.fromEntries(request.nextUrl.searchParams);
     const collections = await crmCollections();
 
+    if (isPost && path === '/auth/forgot-password') {
+      return NextResponse.json({ data: await requestPasswordReset(request, collections, body) }, { headers: noStore });
+    }
+    if (isPost && path === '/auth/reset-password') {
+      await resetPassword(request, collections, body);
+      return sessionResponse(request, { ok: true });
+    }
     if (isPost && path === '/auth/register') return await register(request, collections, body, token);
     if (isPost && path === '/auth/login') return await login(request, collections, body, token);
     if (isPost && path === '/auth/logout') {

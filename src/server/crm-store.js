@@ -17,6 +17,7 @@ export async function crmCollections() {
     sessions.createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 }),
     sessions.createIndex({ companyId: 1, userId: 1 }),
     limits.createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 }),
+    db.collection('crm_password_resets').createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 }),
     db.collection('crm_push_subscriptions').createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 }),
     db.collection('crm_push_subscriptions').createIndex({ companyId: 1, userId: 1 }),
     db.collection('crm_push_subscriptions').createIndex({ sessionId: 1 }),

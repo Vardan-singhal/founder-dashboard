@@ -69,8 +69,8 @@ export function sessionResponse(request, data, token = '', maxAge = 0) {
   return response;
 }
 
-export async function rateLimit(request, collection, action, maximum, seconds) {
-  const address = request.headers.get('x-vercel-forwarded-for')?.split(',')[0]?.trim() || 'local';
+export async function rateLimit(request, collection, action, maximum, seconds, shared = false) {
+  const address = shared ? 'shared' : request.headers.get('x-vercel-forwarded-for')?.split(',')[0]?.trim() || 'local';
   const windowMs = seconds * 1000;
   const bucket = Math.floor(Date.now() / windowMs);
   const key = digest(`${action}:${address}:${bucket}`);

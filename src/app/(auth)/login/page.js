@@ -60,8 +60,9 @@ export default function LoginPage() {
             <div className="relative"><Mail className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--muted)]" strokeWidth={1.8} aria-hidden="true" /><Input type="email" aria-label="Work email" autoComplete="email" required value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} placeholder="you@company.com" className="fo-input-icon" /></div>
           </Field>
           <Field label="Password" required>
-            <div className="relative"><LockKeyhole className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--muted)]" strokeWidth={1.8} aria-hidden="true" /><Input type="password" aria-label="Password" autoComplete="current-password" required value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} placeholder="Enter your password" className="fo-input-icon" /></div>
+            <div className="relative"><LockKeyhole className="pointer-events-none absolute z-10 left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--muted)]" strokeWidth={1.8} aria-hidden="true" /><Input type="password" aria-label="Password" autoComplete="current-password" required value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} placeholder="Enter your password" className="fo-input-icon" /></div>
           </Field>
+          {!USE_MOCK_DATA && <div className="flex justify-end"><Link href="/forgot-password" className="text-sm font-semibold text-[var(--link)] hover:underline">Forgot password?</Link></div>}
           {error && <p role="alert" className="rounded-[14px] bg-[color-mix(in_srgb,var(--danger)_14%,transparent)] px-4 py-3 text-[13px] font-medium text-[var(--status-text)]">{error}</p>}
           <Button type="submit" size="lg" className="w-full" loading={busy}>Sign in</Button>
         </form>

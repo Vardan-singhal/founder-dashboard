@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState, Fragment } from 'react';
 import { createPortal } from 'react-dom';
 import Link from 'next/link';
-import { X, ChevronLeft, ChevronRight, Loader2, Inbox, AlertTriangle, Search, ArrowLeft, ArrowRight, Check, Phone, Mail, MessageCircle, Users, StickyNote, MapPin, Globe, GitBranch, Bell, CalendarClock, Layers3 } from 'lucide-react';
+import { X, ChevronLeft, ChevronRight, Loader2, Inbox, AlertTriangle, Search, ArrowLeft, ArrowRight, Check, Phone, Mail, MessageCircle, Users, StickyNote, MapPin, Globe, GitBranch, Bell, CalendarClock, Layers3, Eye, EyeOff } from 'lucide-react';
 import { cn, initials, fmtDateTime, fmtRelative } from '@/lib/utils';
 
 const buttonVariants = {
@@ -31,7 +31,19 @@ export function IconChip({ icon: Icon, tone = 'blue', className }) {
 }
 
 // ---------- Form fields ----------
-export function Input({ className, ...props }) { return <input {...props} className={cn('fo-input', className)} />; }
+export function Input({ className, type, ...props }) {
+  const [visible, setVisible] = useState(false);
+  if (type !== 'password') return <input {...props} type={type} className={cn('fo-input', className)} />;
+  const Icon = visible ? EyeOff : Eye;
+  const label = visible ? 'Hide password' : 'Show password';
+  return <div className="relative w-full">
+    <input {...props} type={visible ? 'text' : 'password'} className={cn('fo-input fo-password-input', className)} />
+    <button type="button" aria-label={label} title={label} aria-pressed={visible} onClick={() => setVisible(!visible)}
+      className="absolute inset-y-0 right-0 flex w-11 items-center justify-center rounded-r-[14px] text-[var(--muted)] hover:text-[var(--heading)]">
+      <Icon className="h-4 w-4" aria-hidden="true" />
+    </button>
+  </div>;
+}
 export function Textarea({ className, rows = 3, ...props }) { return <textarea rows={rows} {...props} className={cn('fo-input', className)} />; }
 export function Select({ className, options = [], placeholder, children, ...props }) {
   return <select {...props} className={cn('fo-input', className)}>{placeholder !== undefined && <option value="">{placeholder}</option>}{options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}{children}</select>;
