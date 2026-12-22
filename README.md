@@ -105,7 +105,11 @@ Owners can create, rename and delete empty departments in **Departments**, and s
 
 ## 5. PWA
 
-`public/manifest.json` (standalone, icons 192/512/maskable, shortcuts), `public/sw.js` (app-shell cache, network-first navigation with `offline.html` fallback, API calls never cached), registered in production from `src/components/Providers.js`. An "Install app" button appears in the sidebar when the browser offers installation. Shift tracking and the offline queue work only while the app is open — this is stated on the consent and shift screens.
+Founder OS is installable on supported mobile and desktop browsers. Use **Install app** in the sidebar, or the browser's install/add-to-home-screen option. On iPhone and iPad, add the site to the Home Screen from Safari and open the installed app to enable Web Push.
+
+For live Web Push, configure a stable `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, and `VAPID_SUBJECT` (a contact mailto URL) in the server environment. Keep the private key server-side and use the same key pair across deployments. Enable the live MongoDB backend, build the app, and open **Notifications → Enable push notifications** while signed in. The test button sends a notification through the browser's push service. Subscriptions are scoped to the signed-in account and session; signing out disables delivery to that session. Browser/OS permissions and network availability govern delivery.
+
+`public/manifest.json` (standalone, icons 192/512/maskable, shortcuts), `public/sw.js` (static asset cache, online navigation with `offline.html` fallback, authenticated pages and API calls never cached), registered in production from `src/components/Providers.js`. The Install app button offers installation when available and otherwise shows browser-specific instructions. Shift tracking and the offline queue work only while the app is open — this is stated on the consent and shift screens.
 
 ## 6. Testing checklist per role
 

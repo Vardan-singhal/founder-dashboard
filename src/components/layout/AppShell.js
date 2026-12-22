@@ -117,16 +117,31 @@ function Sidebar({ collapsed, setCollapsed, mobileOpen, setMobileOpen }) {
 
 function InstallButton({ collapsed }) {
   const [prompt, setPrompt] = useState(null);
+  const [installed, setInstalled] = useState(false);
+  const [instructions, setInstructions] = useState(false);
   useEffect(() => {
-    const h = (e) => { e.preventDefault(); setPrompt(e); };
-    window.addEventListener('beforeinstallprompt', h);
-    return () => window.removeEventListener('beforeinstallprompt', h);
+    const h = () => {
+      setPrompt(window.founderInstallPrompt || null);
+      setInstalled(matchMedia('(display-mode: standalone)').matches || navigator.standalone === true);
+    };
+    h();
+    window.addEventListener('founderos:install-available', h);
+    return () => window.removeEventListener('founderos:install-available', h);
   }, []);
-  if (!prompt) return null;
+  if (installed) return null;
   return (
-    <button type="button" onClick={async () => { prompt.prompt(); await prompt.userChoice; setPrompt(null); }} className={cn('fo-dock-item w-full text-[var(--link)]', collapsed && 'justify-center px-0')} title={collapsed ? 'Install app' : undefined}>
+    <div>
+    <button type="button" onClick={async () => {
+      if (!prompt) { setInstructions((value) => !value); return; }
+      await prompt.prompt();
+      await prompt.userChoice;
+      window.founderInstallPrompt = null;
+      window.dispatchEvent(new Event('founderos:install-available'));
+    }} className={cn('fo-dock-item w-full text-[var(--link)]', collapsed && 'justify-center px-0')} title="Install app">
       <Download className="h-5 w-5 shrink-0" strokeWidth={1.8} />{!collapsed && <span>Install app</span>}{collapsed && <span className="fo-dock-tooltip">Install app</span>}
     </button>
+    {instructions && <p className="px-3 py-2 text-xs text-[var(--muted)]">Use your browser menu to install or add Founder OS to your home screen. On iPhone or iPad, use Safari’s Share menu and Add to Home Screen.</p>}
+    </div>
   );
 }
 

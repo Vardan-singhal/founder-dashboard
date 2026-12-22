@@ -1,11 +1,12 @@
 {
   "name": "Founder OS - Business Management & CRM",
   "short_name": "Founder OS",
+  "id": "/",
   "description": "Leads, clients, projects, tasks, meetings and field visit tracking for service businesses.",
   "start_url": "/dashboard",
   "scope": "/",
   "display": "standalone",
-  "orientation": "portrait",
+  "orientation": "any",
   "background_color": "#F4F1FB",
   "theme_color": "#A9C4EC",
   "categories": [

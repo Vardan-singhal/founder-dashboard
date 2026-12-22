@@ -5,6 +5,8 @@ import { inTeam, scopedClients, scopedLeads, scopedMeetings, scopedProjects, sco
 import { ensureDepartments, meetingAttendeeIds } from '@/mock/departments';
 import { crmCollections, runWorkspaceRequest } from './crm-store';
 import { readBillingEmail, sendBillingPdf } from './billing-email';
+import { pushRequest } from './web-push';
+import { getDb } from '@/db';
 import {
   crmId, crmOrigin, digest, emailAddress, hashPassword, issueSession, rateLimit,
   sessionResponse, sessionToken, verifyPassword,
@@ -201,6 +203,10 @@ async function authenticated(request, { workspaces, sessions, limits }, path, qu
       const unread = state.notifications.filter((notification) => notification.userId === user.id && !notification.read);
       return { data: { revision, items: unread.slice(0, 100), unreadCount: unread.length } };
     }
+    if ((path === '/push/config' && request.method === 'GET') ||
+        (request.method === 'POST' && ['/push/status', '/push/subscribe', '/push/unsubscribe', '/push/test'].includes(path))) {
+      return { push: { user, session, path, body } };
+    }
 
     if (path === '/billing/email' && request.method === 'POST') {
       const moduleKey = body.kind === 'quotation' ? 'quotations' : 'invoices';
@@ -301,6 +307,12 @@ async function authenticated(request, { workspaces, sessions, limits }, path, qu
     });
     return sessionResponse(request, { ok: true, signInRequired: true });
   }
+  if (outcome.push) {
+    if (path === '/push/test' || path === '/push/subscribe') {
+      await rateLimit(request, limits, `push:${session.userId}`, 20, 600);
+    }
+    return NextResponse.json({ data: await pushRequest(outcome.push) }, { headers: noStore });
+  }
   if (outcome.newCredential) return issueSession(request, sessions, outcome.user, outcome.newCredential, { ok: true }, token);
   if (path === '/company' && request.method === 'DELETE') {
     return sessionResponse(request, outcome.data);
@@ -335,7 +347,10 @@ export async function crmRequest(request, { params }) {
     if (isPost && path === '/auth/register') return await register(request, collections, body, token);
     if (isPost && path === '/auth/login') return await login(request, collections, body, token);
     if (isPost && path === '/auth/logout') {
-      if (token) await collections.sessions.deleteOne({ _id: token });
+      if (token) {
+        await collections.sessions.deleteOne({ _id: token });
+        await getDb().collection('crm_push_subscriptions').deleteMany({ sessionId: token });
+      }
       return sessionResponse(request, { ok: true });
     }
     if (publicEnquiry) {

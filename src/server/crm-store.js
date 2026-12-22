@@ -1,6 +1,7 @@
 import { BSON } from 'mongodb';
 import { getDb } from '@/db';
 import { ApiError } from '@/mock';
+import { deliverWorkspacePush } from './web-push';
 
 const MAX_WORKSPACE_BYTES = 14 * 1024 * 1024;
 let indexes;
@@ -16,6 +17,9 @@ export async function crmCollections() {
     sessions.createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 }),
     sessions.createIndex({ companyId: 1, userId: 1 }),
     limits.createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 }),
+    db.collection('crm_push_subscriptions').createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 }),
+    db.collection('crm_push_subscriptions').createIndex({ companyId: 1, userId: 1 }),
+    db.collection('crm_push_subscriptions').createIndex({ sessionId: 1 }),
   ]).catch((error) => {
     indexes = undefined;
     throw error;
@@ -28,6 +32,7 @@ export async function runWorkspaceRequest(workspaces, workspace, run) {
   for (let attempt = 0; workspace && attempt < 8; attempt += 1) {
     const { _id, revision, state } = workspace;
     const previous = BSON.serialize(state);
+    const previousNotifications = new Set(state.notifications.map((notification) => notification.id));
     const output = await run(state, revision);
     if (!state.companies.length) {
       const deleted = await workspaces.deleteOne({ _id, revision });
@@ -37,7 +42,11 @@ export async function runWorkspaceRequest(workspaces, workspace, run) {
       if (previous.equals(next)) return output;
       if (next.byteLength > MAX_WORKSPACE_BYTES) throw new ApiError(413, 'This workspace has reached its storage limit.');
       const saved = await workspaces.updateOne({ _id, revision }, { $set: { state }, $inc: { revision: 1 } });
-      if (saved.modifiedCount) return output;
+      if (saved.modifiedCount) {
+        await deliverWorkspacePush(state, _id, state.notifications.filter((notification) => !previousNotifications.has(notification.id)))
+          .catch((error) => console.warn('Workspace push failed', { code: error.code || error.name }));
+        return output;
+      }
     }
     workspace = await workspaces.findOne({ _id });
   }
