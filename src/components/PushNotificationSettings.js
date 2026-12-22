@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { Bell, BellOff } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/context/ToastContext';
-import { USE_COOKIE_SESSION } from '@/lib/config';
+import { APP_NAME, USE_COOKIE_SESSION } from '@/lib/config';
 import { dismissPushConsent, enableDevicePush, preparePush, pushService, supportsPush } from '@/services/push';
 import { Button, Card, Badge } from '@/components/ui';
 
@@ -93,7 +93,7 @@ export function PushNotificationSettings() {
 
   const message = state.loading ? 'Checking this device…'
     : !USE_COOKIE_SESSION ? 'Push notifications are available in the live CRM.'
-      : !state.available ? 'Install Founder OS to your home screen on iPhone or iPad, or use a browser that supports push notifications.'
+      : !state.available ? `Install ${APP_NAME} to your home screen on iPhone or iPad, or use a browser that supports push notifications.`
         : !state.configured ? 'Push notifications are awaiting server configuration.'
           : state.permission === 'denied' ? 'Notifications are blocked. Allow them in your browser or app settings.'
             : state.enabled ? 'Receive CRM alerts on this device even when the app is closed.'

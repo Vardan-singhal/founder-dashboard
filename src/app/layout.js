@@ -2,6 +2,7 @@ import { Plus_Jakarta_Sans } from 'next/font/google';
 import './globals.css';
 import './mobile.css';
 import { Providers } from '@/components/Providers';
+import { APP_NAME } from '@/lib/config';
 
 const jakarta = Plus_Jakarta_Sans({
   subsets: ['latin'],
@@ -11,12 +12,12 @@ const jakarta = Plus_Jakarta_Sans({
 });
 
 export const metadata = {
-  title: { default: 'Founder OS', template: '%s · Founder OS' },
+  title: { default: APP_NAME, template: `%s · ${APP_NAME}` },
   description: 'Business management & CRM for small and medium service businesses: leads, enquiries, clients, projects, tasks, meetings and field visit tracking.',
   manifest: '/manifest.json',
-  applicationName: 'Founder OS',
-  appleWebApp: { capable: true, statusBarStyle: 'black-translucent', title: 'Founder OS' },
-  icons: { icon: '/icons/icon-192.png', apple: '/icons/apple-touch-icon.png' },
+  applicationName: APP_NAME,
+  appleWebApp: { capable: true, statusBarStyle: 'black-translucent', title: APP_NAME },
+  icons: { icon: '/icons/icon-192.png?v=arka', apple: '/icons/apple-touch-icon.png?v=arka' },
   formatDetection: { telephone: true },
 };
 export const viewport = { width: 'device-width', initialScale: 1, viewportFit: 'cover' };

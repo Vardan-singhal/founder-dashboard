@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation';
 import { ArrowRight, LockKeyhole, Mail } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/context/ToastContext';
-import { USE_MOCK_DATA, APP_NAME } from '@/lib/config';
+import { USE_MOCK_DATA } from '@/lib/config';
 import { Button, Card, Field, Input } from '@/components/ui';
 
 const DEMO = [
@@ -45,10 +45,6 @@ export default function LoginPage() {
   return (
     <div className="w-full max-w-md">
       <div className="mb-7">
-        <div className="mb-6 flex items-center gap-3 lg:hidden">
-          <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-[var(--primary)] text-xl font-bold text-[var(--on-primary)]">F</span>
-          <div><p className="text-base font-bold text-[var(--heading)]">{APP_NAME}</p><p className="text-xs text-[var(--muted)]">Business, in a clearer light.</p></div>
-        </div>
         <p className="fo-eyebrow mb-2">Welcome back</p>
         <h1 className="text-[32px] font-bold leading-tight tracking-[-.035em] text-[var(--heading)] dark:text-[var(--slate-600)]">Sign in to your workspace</h1>
         <p className="mt-2 text-sm leading-relaxed text-[var(--muted)]">Pick up where your team left off.</p>

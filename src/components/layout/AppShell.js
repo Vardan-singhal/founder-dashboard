@@ -72,7 +72,7 @@ function DockContent({ collapsed, setCollapsed, onNavigate, mobile = false }) {
   return (
     <div className="flex h-full flex-col">
       <div className={cn('flex items-center gap-3 px-3 py-4', labels ? 'justify-start' : 'justify-center')}>
-        <Link href="/dashboard" onClick={onNavigate} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-[var(--primary)] text-xl font-bold text-[var(--on-primary)] shadow-sm" aria-label="Founder OS dashboard">F</Link>
+        <Link href="/dashboard" onClick={onNavigate} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-[var(--primary)] text-xl font-bold text-[var(--on-primary)] shadow-sm" aria-label={APP_NAME}>F</Link>
         {labels && <div className="min-w-0"><p className="truncate text-sm font-bold text-[var(--heading)] dark:text-[var(--slate-600)]">{APP_NAME}</p><p className="truncate text-[10px] text-[var(--muted)]">{company?.name}</p></div>}
         {mobile && <IconButton icon={X} label="Close navigation" size="sm" className="ml-auto" onClick={onNavigate} />}
       </div>
@@ -140,7 +140,7 @@ function InstallButton({ collapsed }) {
     }} className={cn('fo-dock-item w-full text-[var(--link)]', collapsed && 'justify-center px-0')} title="Install app">
       <Download className="h-5 w-5 shrink-0" strokeWidth={1.8} />{!collapsed && <span>Install app</span>}{collapsed && <span className="fo-dock-tooltip">Install app</span>}
     </button>
-    {instructions && <p className="px-3 py-2 text-xs text-[var(--muted)]">Use your browser menu to install or add Founder OS to your home screen. On iPhone or iPad, use Safari’s Share menu and Add to Home Screen.</p>}
+    {instructions && <p className="px-3 py-2 text-xs text-[var(--muted)]">Use your browser menu to install or add {APP_NAME} to your home screen. On iPhone or iPad, use Safari’s Share menu and Add to Home Screen.</p>}
     </div>
   );
 }

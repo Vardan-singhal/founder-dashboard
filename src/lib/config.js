@@ -7,4 +7,4 @@ export const MOCK_ERROR_RATE = Number(process.env.NEXT_PUBLIC_MOCK_ERROR_RATE ??
 export const MOCK_DELAY = [Number(process.env.NEXT_PUBLIC_MOCK_MIN_DELAY ?? 200), Number(process.env.NEXT_PUBLIC_MOCK_MAX_DELAY ?? 700)];
 export const ENABLE_ROLE_SWITCHER = USE_MOCK_DATA && (process.env.NEXT_PUBLIC_ENABLE_ROLE_SWITCHER ?? 'true') !== 'false';
 export const STORAGE_KEYS = { db: 'founderos_db_v1', token: 'founderos_token', theme: 'founderos_theme', queue: 'founderos_offline_queue', shift: 'founderos_active_shift', sidebar: 'founderos_sidebar' };
-export const APP_NAME = 'Founder OS';
+export const APP_NAME = 'Arka Founder Dashboard';

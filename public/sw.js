@@ -1,6 +1,9 @@
-/* Founder OS service worker: app-shell caching + offline fallback. API calls are never cached. */
-const VERSION = 'founderos-v7';
-const SHELL = ['/offline.html', '/manifest.json', '/icons/icon-192.png', '/icons/icon-512.png', '/icons/icon-maskable-512.png', '/icons/apple-touch-icon.png'];
+const VERSION = 'founderos-v8';
+const APP_ICON = '/icons/icon-192.png?v=arka';
+const SHELL = [
+  '/offline.html', '/manifest.json', '/icons/arka-logo.png', APP_ICON,
+  '/icons/icon-512.png?v=arka', '/icons/icon-maskable-512.png?v=arka', '/icons/apple-touch-icon.png?v=arka',
+];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(VERSION).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
@@ -29,10 +32,10 @@ self.addEventListener('message', (e) => { if (e.data === 'SKIP_WAITING') self.sk
 self.addEventListener('push', (event) => {
   let data = {};
   try { data = event.data?.json() || {}; } catch { /* Use the default notification. */ }
-  event.waitUntil(self.registration.showNotification(data.title || 'Founder OS', {
+  event.waitUntil(self.registration.showNotification(data.title || 'Arka Founder Dashboard', {
     body: data.body ?? 'You have a new CRM notification.',
-    icon: '/icons/icon-192.png',
-    badge: '/icons/icon-192.png',
+    icon: APP_ICON,
+    badge: APP_ICON,
     tag: data.id || 'founderos-update',
     data: { url: '/notifications' },
   }));
