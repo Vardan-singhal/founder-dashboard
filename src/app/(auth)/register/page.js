@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/context/ToastContext';
 import { Button, Card, Field, Input } from '@/components/ui';
+import { InstallAppButton } from '@/components/InstallAppButton';
 
 export default function RegisterPage() {
   const { register } = useAuth();
@@ -46,7 +47,10 @@ export default function RegisterPage() {
             <Field label="Confirm password" required><Input type="password" required value={f.confirm} onChange={set('confirm')} /></Field>
           </div>
           {error && <p role="alert" className="rounded-[14px] bg-[color-mix(in_srgb,var(--danger)_14%,transparent)] px-4 py-3 text-[13px] font-medium text-[var(--status-text)]">{error}</p>}
-          <Button type="submit" size="lg" className="w-full" loading={busy}>Create workspace</Button>
+          <div className="space-y-3">
+            <Button type="submit" size="lg" className="w-full" loading={busy}>Create workspace</Button>
+            <InstallAppButton />
+          </div>
         </form>
         <div className="border-t border-[var(--divider)] px-6 py-4 text-center text-[13px] text-[var(--muted)]">Already have a workspace? <Link href="/login" className="font-semibold text-[var(--link)] hover:underline">Sign in</Link></div>
       </Card>

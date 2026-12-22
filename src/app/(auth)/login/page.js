@@ -7,6 +7,7 @@ import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/context/ToastContext';
 import { USE_MOCK_DATA } from '@/lib/config';
 import { Button, Card, Field, Input } from '@/components/ui';
+import { InstallAppButton } from '@/components/InstallAppButton';
 
 const DEMO = [
   { label: 'Owner', email: 'rohan@nexorainteriors.in' },
@@ -60,7 +61,10 @@ export default function LoginPage() {
           </Field>
           {!USE_MOCK_DATA && <div className="flex justify-end"><Link href="/forgot-password" className="text-sm font-semibold text-[var(--link)] hover:underline">Forgot password?</Link></div>}
           {error && <p role="alert" className="rounded-[14px] bg-[color-mix(in_srgb,var(--danger)_14%,transparent)] px-4 py-3 text-[13px] font-medium text-[var(--status-text)]">{error}</p>}
-          <Button type="submit" size="lg" className="w-full" loading={busy}>Sign in</Button>
+          <div className="space-y-3">
+            <Button type="submit" size="lg" className="w-full" loading={busy}>Sign in</Button>
+            <InstallAppButton />
+          </div>
         </form>
         <div className="border-t border-[var(--divider)] px-6 py-4 text-center text-[13px] text-[var(--muted)]">New company? <Link href="/register" className="font-semibold text-[var(--link)] hover:underline">Create your workspace</Link></div>
       </Card>

@@ -5,7 +5,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import {
   LayoutDashboard, Zap, Users, Globe, Building2, FolderKanban, CheckSquare, CalendarDays,
   MapPin, Radar, UserCog, BarChart3, History, Settings, Plug, ShieldCheck, Bell, Sun, Moon,
-  LogOut, WifiOff, CloudUpload, X, Download, MoreHorizontal,
+  LogOut, WifiOff, CloudUpload, X, MoreHorizontal,
   UserCircle, Search, PanelLeftClose, PanelLeftOpen, ArrowUpRight, ReceiptText, ClipboardList,
 } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
@@ -16,6 +16,7 @@ import { ENABLE_ROLE_SWITCHER, STORAGE_KEYS, APP_NAME } from '@/lib/config';
 import { cn, fmtRelative } from '@/lib/utils';
 import { Avatar, Badge, Button, Dropdown, EmptyState, IconButton } from '@/components/ui';
 import { useDebouncedValue } from '@/hooks/useQuery';
+import { InstallAppButton } from '@/components/InstallAppButton';
 
 export const NAV = [
   { href: '/dashboard', label: 'Dashboard', icon: LayoutDashboard, module: 'dashboard' },
@@ -83,7 +84,7 @@ function DockContent({ collapsed, setCollapsed, onNavigate, mobile = false }) {
       </nav>
       <div className="space-y-1 border-t border-[var(--divider)] p-2.5">
         {mobile && ENABLE_ROLE_SWITCHER && <label className="block px-3 pb-2"><span className="fo-topbar-label">Preview role</span><select value={user?.id || ''} onChange={(e) => switchUser(e.target.value)} className="mt-1 h-9 w-full rounded-[12px] border border-[var(--control-border)] bg-[var(--input)] px-2 text-xs font-semibold text-[var(--text)] outline-none">{[...directory].filter((u) => u.status === 'active').map((u) => <option key={u.id} value={u.id}>{u.name} · {u.role}</option>)}</select></label>}
-        <InstallButton collapsed={!labels} />
+        <InstallAppButton dock collapsed={!labels} />
         <button type="button" onClick={toggle} aria-label={`Switch to ${theme === 'dark' ? 'light' : 'dark'} mode`} title={labels ? undefined : `Switch to ${theme === 'dark' ? 'light' : 'dark'} mode`} className={cn('fo-dock-item w-full', !labels && 'justify-center px-0')}>
           {theme === 'dark' ? <Sun className="h-5 w-5 shrink-0" strokeWidth={1.8} /> : <Moon className="h-5 w-5 shrink-0" strokeWidth={1.8} />}
           {labels && <span>{theme === 'dark' ? 'Light mode' : 'Dark mode'}</span>}
@@ -112,36 +113,6 @@ function Sidebar({ collapsed, setCollapsed, mobileOpen, setMobileOpen }) {
         </div>
       )}
     </>
-  );
-}
-
-function InstallButton({ collapsed }) {
-  const [prompt, setPrompt] = useState(null);
-  const [installed, setInstalled] = useState(false);
-  const [instructions, setInstructions] = useState(false);
-  useEffect(() => {
-    const h = () => {
-      setPrompt(window.founderInstallPrompt || null);
-      setInstalled(matchMedia('(display-mode: standalone)').matches || navigator.standalone === true);
-    };
-    h();
-    window.addEventListener('founderos:install-available', h);
-    return () => window.removeEventListener('founderos:install-available', h);
-  }, []);
-  if (installed) return null;
-  return (
-    <div>
-    <button type="button" onClick={async () => {
-      if (!prompt) { setInstructions((value) => !value); return; }
-      await prompt.prompt();
-      await prompt.userChoice;
-      window.founderInstallPrompt = null;
-      window.dispatchEvent(new Event('founderos:install-available'));
-    }} className={cn('fo-dock-item w-full text-[var(--link)]', collapsed && 'justify-center px-0')} title="Install app">
-      <Download className="h-5 w-5 shrink-0" strokeWidth={1.8} />{!collapsed && <span>Install app</span>}{collapsed && <span className="fo-dock-tooltip">Install app</span>}
-    </button>
-    {instructions && <p className="px-3 py-2 text-xs text-[var(--muted)]">Use your browser menu to install or add {APP_NAME} to your home screen. On iPhone or iPad, use Safari’s Share menu and Add to Home Screen.</p>}
-    </div>
   );
 }
 
