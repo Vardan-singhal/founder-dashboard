@@ -126,7 +126,7 @@ route('POST', '/visits/:id/check-in', ({ db, user, params, body, assert, iso, co
 });
 route('POST', '/visits/:id/check-out', ({ db, user, params, body, assert, iso, uid, log, notify }) => {
   assert('visits', 'edit'); const v = vis(scopedVisits(db, user), params.id, 'Visit'); if (v.status !== 'arrived') throw new ApiError(422, 'Check in before checking out');
-  const at = iso; v.checkOut = { at, note: body.note || '', photoUrl: body.photoDataUrl || null, durationMin: Math.max(0, Math.round((new Date(at) - new Date(v.checkIn.at)) / 60000)) }; v.status = 'completed'; v.syncStatus = 'synced';
+  const at = iso; v.checkOut = { at, note: body.note || '', photoUrl: null, durationMin: Math.max(0, Math.round((new Date(at) - new Date(v.checkIn.at)) / 60000)) }; v.status = 'completed'; v.syncStatus = 'synced';
   const summary = `Field visit completed: ${v.purpose}${v.checkOut.note ? ` — ${v.checkOut.note}` : ''}`;
   const lead = db.leads.find((l) => l.id === v.leadId); if (lead) { lead.interactions.push({ id: uid('int'), type: 'visit', summary, at, by: user.id, meta: { visitId: v.id } }); lead.lastActivityAt = at; if (lead.stage === 'new') { lead.stage = 'contacted'; lead.stageHistory.push({ from: 'new', to: 'contacted', at, by: user.id, note: 'Auto: visit completed' }); } }
   const client = db.clients.find((c) => c.id === v.clientId); if (client) client.interactions.push({ id: uid('int'), type: 'visit', summary, at, by: user.id, meta: { visitId: v.id } });

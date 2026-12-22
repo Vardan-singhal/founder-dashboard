@@ -3,12 +3,10 @@ package com.founderos.crm.location
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.graphics.Bitmap
 import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
 import android.text.InputType
-import android.util.Base64
 import android.view.View
 import android.widget.ArrayAdapter
 import android.widget.Button
@@ -24,14 +22,9 @@ import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.lifecycleScope
-import com.google.mlkit.vision.barcode.common.Barcode
-import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions
-import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.tasks.await
 import org.json.JSONObject
-import java.io.ByteArrayOutputStream
 import java.time.Instant
 
 class MainActivity : ComponentActivity() {
@@ -40,16 +33,9 @@ class MainActivity : ComponentActivity() {
     private lateinit var status: TextView
     private var active = false
     private var busy = false
-    private var photo: String? = null
 
     private val permissions = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
         message(if (hasTrackingPermissions()) "Permissions granted. Continue with check-in." else "Precise location and notifications are required to track an active shift.")
-    }
-    private val camera = registerForActivityResult(ActivityResultContracts.TakePicturePreview()) { image ->
-        if (image != null) {
-            photo = jpeg(image)
-            message("Selfie captured.")
-        } else message("Camera capture was cancelled.")
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -66,7 +52,6 @@ class MainActivity : ComponentActivity() {
 
     private fun message(text: String) { status.text = text }
     private fun form(title: String) {
-        photo = null
         view = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(24, 20, 24, 24) }
         val scroll = ScrollView(this).apply { isFillViewport = true; addView(view) }
         setContentView(scroll)
@@ -117,10 +102,10 @@ class MainActivity : ComponentActivity() {
         active = true
         val config = client.config()
         if (user.optInt("locationConsentVersion") != config.getInt("consentVersion")) {
-            form("Location and camera consent")
-            text("We use your precise location, accuracy, Android integrity verdict and check-in camera photo to verify attendance and field visits. Active tracking starts with check-in and ends at check-out or the configured working hours. The visible shift notification stays on while tracking. Offline positions are queued for review.")
+            form("Location consent")
+            text("We use your precise location, accuracy and Android integrity verdict to verify attendance and field visits. Active tracking starts with check-in and ends at check-out or the configured working hours. The visible shift notification stays on while tracking. Offline positions are queued for review.")
             text("Your manager and workspace owner can review evidence. Work hours: " + config.getString("start") + "–" + config.getString("end") + " " + config.getString("timezone") + ". Retention: " + config.getInt("retentionDays") + " days.")
-            val agree = CheckBox(this).apply { text = "I agree to the location and camera policy."; view.addView(this) }
+            val agree = CheckBox(this).apply { text = "I agree to this use of location data."; view.addView(this) }
             button("Accept and continue") { if (agree.isChecked) runAction { client.consent(); showAccount(client.me()) } }
             button("Sign out") { runAction { signOut() } }
             return
@@ -139,21 +124,11 @@ class MainActivity : ComponentActivity() {
             permissions.launch(requested.toTypedArray())
         }
         if (shift == null) {
-            val office = input("Office QR code")
-            button("Scan office QR") { runAction {
-                val options = GmsBarcodeScannerOptions.Builder().setBarcodeFormats(Barcode.FORMAT_QR_CODE).build()
-                val value = GmsBarcodeScanning.getClient(this, options).startScan().await().rawValue
-                check(value != null && value.matches(Regex("[0-9]+[.][A-Za-z0-9_-]{43}"))) { "This QR is not a Founder OS office code." }
-                office.setText(value)
-                message("Office QR captured.")
-            } }
-            button("Open selfie camera") { openCamera() }
             button("Check in and start tracking") { runAction {
                 check(hasTrackingPermissions()) { "Grant precise location and notification access first." }
-                val selfie = requireNotNull(photo) { "Capture a selfie first." }
                 requireWorkingHours()
-                val proof = client.report("office-in", client.fix()).put("officeCode", office.text.toString().trim())
-                val result = client.submit(proof, selfie)
+                val proof = client.report("office-in", client.fix())
+                val result = client.submit(proof)
                 startTracking(result)
                 showAccount(client.me())
                 message("Checked in: " + result.optJSONObject("verification")?.optString("status").orEmpty())
@@ -177,13 +152,11 @@ class MainActivity : ComponentActivity() {
             fun currentVisit() = entries[picker.selectedItemPosition.coerceAtLeast(0)].getString("id")
             val otp = input("Client verification code", InputType.TYPE_CLASS_NUMBER)
             button("Send OTP to registered client") { runAction { client.otp(currentVisit()); message("Code sent to registered client.") } }
-            button("Capture visit selfie") { openCamera() }
             button("Check in to visit") { runAction {
-                val selfie = requireNotNull(photo) { "Capture a selfie first." }
                 check(hasLocation()) { "Grant precise location access first." }
                 requireWorkingHours()
                 val data = client.report("visit-in", client.fix()).put("visitId", currentVisit()).put("otp", otp.text.toString().trim())
-                val result = client.submit(data, selfie); showAccount(client.me())
+                val result = client.submit(data); showAccount(client.me())
                 message("Visit checked in: " + result.optJSONObject("checkIn")?.optJSONObject("verification")?.optString("status").orEmpty())
             } }
             button("Check out of visit") { runAction {
@@ -219,10 +192,4 @@ class MainActivity : ComponentActivity() {
     private fun hasLocation() = ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
     private fun hasTrackingPermissions() = hasLocation() && (Build.VERSION.SDK_INT < 33 ||
         ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED)
-    private fun openCamera() { runCatching { camera.launch(null) }.onFailure { message("A camera app is unavailable.") } }
-    private fun jpeg(bitmap: Bitmap): String {
-        val output = ByteArrayOutputStream()
-        bitmap.compress(Bitmap.CompressFormat.JPEG, 85, output)
-        return "data:image/jpeg;base64," + Base64.encodeToString(output.toByteArray(), Base64.NO_WRAP)
-    }
 }

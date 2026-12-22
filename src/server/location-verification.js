@@ -1,14 +1,11 @@
 ﻿import { createHash, createPublicKey, randomBytes, randomInt, verify } from 'node:crypto';
-import { BSON } from 'mongodb';
-import QRCode from 'qrcode';
-import sharp from 'sharp';
 import { getDb } from '@/db';
 import { ApiError, executeRoute } from '@/mock';
 import { inTeam } from '@/mock/handlers.core';
 import { distanceMeters } from '@/lib/rules';
 import { crmId, digest, rateLimit } from './crm-auth';
 import { deliverWorkspacePush } from './web-push';
-import { consentVersion, inWorkWindow, judge, locationKinds, officeCode, officeNetwork, otpDigest, policy, safePosition, statuses, validOfficeCode, validOtp, windowEnds } from './location-policy.mjs';
+import { consentVersion, inWorkWindow, judge, locationKinds, officeNetwork, otpDigest, policy, safePosition, statuses, validOtp, windowEnds } from './location-policy.mjs';
 import { playIntegrity, sendVisitCode } from './location-providers.mjs';
 
 const fail = (status, message) => { throw new ApiError(status, message); };
@@ -42,17 +39,8 @@ export function pruneWorkspaceLocation(state, companyId, now = new Date()) {
   }
 }
 
-export async function setupLocationIndexes(db) {
-  await Promise.all([
-    ...['crm_location_challenges', 'crm_location_otps', 'crm_location_audit', 'crm_location_selfies'].map((name) => db.collection(name).createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 })),
-    db.collection('crm_location_audit').createIndex({ companyId: 1, employeeId: 1, at: -1 }),
-    db.collection('crm_location_audit').createIndex({ companyId: 1, shiftId: 1, at: -1 }),
-    db.collection('crm_location_devices').createIndex({ companyId: 1 }),
-  ]);
-}
-
 export async function deleteLocationData(db, companyId, session) {
-  for (const name of ['crm_location_challenges', 'crm_location_otps', 'crm_location_audit', 'crm_location_selfies', 'crm_location_devices']) {
+  for (const name of ['crm_location_challenges', 'crm_location_otps', 'crm_location_audit', 'crm_location_devices']) {
     await db.collection(name).deleteMany({ companyId }, { session });
   }
 }
@@ -73,13 +61,6 @@ function requireStaff(state, user, kind) {
   const permissions = state.workspaceConfig[user.companyId]?.permissions?.[user.role];
   if (kind.startsWith('visit') && !permissions?.visits?.edit) fail(403, 'Visit editing is unavailable.');
   if (['ping', 'office-in', 'shift-out'].includes(kind) && !permissions?.tracking?.view) fail(403, 'Tracking is unavailable.');
-}
-
-function captureJpeg(value) {
-  if (!bounded(value, 650000) || !/^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/.test(value)) fail(422, 'Capture a selfie with the camera.');
-  const bytes = Buffer.from(value.slice(23), 'base64');
-  if (bytes.length < 100 || bytes[0] !== 255 || bytes[1] !== 216 || bytes.at(-2) !== 255 || bytes.at(-1) !== 217) fail(422, 'Invalid camera image.');
-  return bytes;
 }
 
 function decodeAndroid(body) {
@@ -122,7 +103,6 @@ function anomalies(recent, point, now, interval, config, shiftStart) {
 export async function locationRequest({ request, state, user, session, limits, path, body, query }) {
   const db = getDb();
   const audit = db.collection('crm_location_audit');
-  const selfies = db.collection('crm_location_selfies');
   const devices = db.collection('crm_location_devices');
   const challenges = db.collection('crm_location_challenges');
   const otps = db.collection('crm_location_otps');
@@ -142,7 +122,7 @@ export async function locationRequest({ request, state, user, session, limits, p
       windowEndsAt: windowEnds(now, config), serverAt: now, intervalMin: interval, retentionDays: retention };
   }
 
-  const reviewPath = path.match(/^\/location\/audit\/([^/]+)\/(selfie|review)$/);
+  const reviewPath = path.match(/^\/location\/audit\/([^/]+)\/review$/);
   if ((path === '/location/audit' && method === 'GET') || reviewPath || path === '/location/device/reset') {
     if (!['owner', 'manager'].includes(user.role)) fail(403, 'Only owners and managers can review locations.');
     if (path === '/location/device/reset' && method === 'POST') {
@@ -150,7 +130,7 @@ export async function locationRequest({ request, state, user, session, limits, p
       const target = companyId + ':' + body.employeeId;
       const reason = typeof body.reason === 'string' && body.reason.trim().slice(0, 300);
       if (!reason) fail(422, 'Enter a reset reason.');
-      await db.client.withSession((txn) => txn.withTransaction(async () => {
+      await db.transaction(async (txn) => {
         const options = { session: txn };
         const workspaces = db.collection('crm_workspaces');
         const live = await workspaces.findOne({ _id: companyId }, options);
@@ -159,23 +139,16 @@ export async function locationRequest({ request, state, user, session, limits, p
         await workspaces.updateOne({ _id: companyId }, { $inc: { revision: 1 } }, options);
         await devices.updateOne({ _id: target }, { $set: { companyId, employeeId: body.employeeId, resetAt: new Date() }, $unset: { publicKey: '' } }, { session: txn, upsert: true });
         await audit.insertOne(event({ type: 'device-reset', employeeId: body.employeeId, reasons: [reason] }), { session: txn });
-      }));
+      });
       return { ok: true };
     }
-    if (reviewPath && /^[a-zA-Z0-9_:-]{1,300}$/.test(reviewPath[1])) {
+    if (method === 'POST' && reviewPath && /^[a-zA-Z0-9_:-]{1,300}$/.test(reviewPath[1])) {
       const record = await audit.findOne({ _id: reviewPath[1], companyId, type: 'report', expiresAt: { $gt: now } });
       if (!record || !canReview(state, user, record.employeeId)) fail(404, 'Location report not found.');
-      if (reviewPath[2] === 'selfie' && method === 'GET') {
-        const image = await selfies.findOne({ _id: record._id, companyId, expiresAt: { $gt: now } });
-        if (!image) fail(404, 'Selfie unavailable.');
-        return new Response(Buffer.from(image.bytes.buffer), { headers: { 'Content-Type': 'image/jpeg', 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff' } });
-      }
-      if (reviewPath[2] === 'review' && method === 'POST') {
-        const reason = typeof body.reason === 'string' && body.reason.trim().slice(0, 300);
-        if (!reason || !['acknowledged', ...statuses].includes(body.decision)) fail(422, 'Select a review decision and enter a reason.');
-        await audit.insertOne(event({ type: 'review', employeeId: record.employeeId, reportId: record._id, decision: body.decision, reasons: [reason] }));
-        return { ok: true };
-      }
+      const reason = typeof body.reason === 'string' && body.reason.trim().slice(0, 300);
+      if (!reason || !['acknowledged', ...statuses].includes(body.decision)) fail(422, 'Select a review decision and enter a reason.');
+      await audit.insertOne(event({ type: 'review', employeeId: record.employeeId, reportId: record._id, decision: body.decision, reasons: [reason] }));
+      return { ok: true };
     }
     if (path !== '/location/audit' || method !== 'GET') fail(404, 'Location route not found.');
     const filter = { companyId, expiresAt: { $gt: now } };
@@ -191,11 +164,7 @@ export async function locationRequest({ request, state, user, session, limits, p
       (entry.status === 'active' || (now - new Date(entry.endedAt) < 86400000)))
       .slice(0, 100);
     if (gapCandidates.length) {
-      const latestPings = await audit.aggregate([
-        { $match: { companyId, shiftId: { $in: gapCandidates.map((shift) => shift.id) }, type: 'report', kind: 'ping', position: { $exists: true } } },
-        { $group: { _id: '$shiftId', latest: { $max: '$at' } } },
-      ]).toArray();
-      const lastByShift = new Map(latestPings.map(({ _id, latest }) => [_id, latest]));
+      const lastByShift = await db.latestShiftPings(companyId, gapCandidates.map((shift) => shift.id));
       const gaps = gapCandidates.flatMap((shift) => {
         const lastAt = lastByShift.get(shift.id) || new Date(shift.startedAt);
         const ended = Math.min(now.getTime(), Date.parse(shift.endedAt || shift.trackingUntil));
@@ -204,8 +173,7 @@ export async function locationRequest({ request, state, user, session, limits, p
           employeeId: shift.userId, actorId: null, shiftId: shift.id, status: 'suspicious', reasons: ['Tracking gap'] })];
       });
       if (gaps.length) {
-        try { await audit.insertMany(gaps, { ordered: false }); }
-        catch (error) { if (!error.writeErrors?.length || error.writeErrors.some((entry) => entry.code !== 11000)) throw error; }
+        await audit.insertMany(gaps);
       }
     }
     const status = statuses.includes(query.status) ? query.status : null;
@@ -222,14 +190,6 @@ export async function locationRequest({ request, state, user, session, limits, p
     return { records: records.map((record) => ({ ...record, review: latest.get(record._id) })), members };
   }
 
-  if (method === 'GET' && path === '/location/office-qr') {
-    if (user.role !== 'owner') fail(403, 'Only the owner can display the office QR.');
-    if (!officeNetwork(request.headers)) fail(403, 'Open the office display from its configured network.');
-    const code = officeCode(companyId, now, process.env.LOCATION_OFFICE_QR_SECRET);
-    if (!code) fail(503, 'Office QR signing is not configured.');
-    return { code, image: await QRCode.toDataURL(code, { width: 320, margin: 2 }), refreshInMs: 30000 - now.getTime() % 30000 };
-  }
-
   if (method === 'GET' && path === '/location/my-visits') {
     requireStaff(state, user, 'visit-in');
     return state.visits.filter((v) => v.companyId === companyId && v.employeeId === employeeId && ['planned', 'on_the_way', 'arrived'].includes(v.status))
@@ -238,7 +198,7 @@ export async function locationRequest({ request, state, user, session, limits, p
 
   if (method === 'POST' && ['/tracking/consent', '/location/consent'].includes(path)) {
     if (user.role === 'owner' || body.version !== consentVersion) fail(422, 'Review and accept the current location consent.');
-    return db.client.withSession((txn) => txn.withTransaction(async () => {
+    return db.transaction(async (txn) => {
       const current = await db.collection('crm_workspaces').findOne({ _id: companyId }, { session: txn });
       const staff = current?.state.users.find((member) => member.id === employeeId && member.status === 'active');
       if (!staff) fail(401, 'Staff session expired.');
@@ -246,7 +206,7 @@ export async function locationRequest({ request, state, user, session, limits, p
       staff.locationConsentVersion = consentVersion;
       await db.collection('crm_workspaces').updateOne({ _id: companyId, revision: current.revision }, { $set: { state: current.state }, $inc: { revision: 1 } }, { session: txn });
       return { ...result, locationConsentVersion: consentVersion };
-    }));
+    });
   }
 
   if (method === 'GET' && ['/tracking/team', '/tracking/history'].includes(path)) {
@@ -288,7 +248,7 @@ export async function locationRequest({ request, state, user, session, limits, p
     try {
       await otps.updateOne({ _id: id, $or: [{ createdAt: { $lte: new Date(now.getTime() - 60000) } }, { createdAt: { $exists: false } }] }, { $set: { ...entry, createdAt: now }, $unset: { usedAt: '' } }, { upsert: true });
     } catch (error) {
-      if (error.code === 11000) fail(429, 'Wait one minute before requesting another code.');
+      if (error.code === '23505') fail(429, 'Wait one minute before requesting another code.');
       throw error;
     }
     try { await sendVisitCode(phone, code); }
@@ -301,7 +261,7 @@ export async function locationRequest({ request, state, user, session, limits, p
   const visitMatch = path.match(visitRoute);
   if (visitMatch) kind = visitMatch[2] === 'check-in' ? 'visit-in' : 'visit-out';
   if (!kind && path !== '/location/android') fail(404, 'Location route not found.');
-  let payload = body, bytes, challenge, position, selfie, visit;
+  let payload = body, bytes, challenge, position, visit;
   const android = path === '/location/android';
   const action = android ? 'android' : 'browser';
   try {
@@ -338,7 +298,7 @@ export async function locationRequest({ request, state, user, session, limits, p
       }
       if (kind === 'bind') {
         if (!integrity) fail(503, 'Play Integrity is required to register an Android device.');
-        await db.client.withSession((txn) => txn.withTransaction(async () => {
+        await db.transaction(async (txn) => {
           const options = { session: txn };
           const workspaces = db.collection('crm_workspaces');
           const workspace = await workspaces.findOne({ _id: companyId }, options);
@@ -350,7 +310,7 @@ export async function locationRequest({ request, state, user, session, limits, p
           await devices.updateOne({ _id: deviceId }, { $set: { companyId, employeeId, publicKey, boundAt: now } }, { session: txn, upsert: true });
           await audit.insertOne(event({ _id: reportKey, type: 'device-bound' }), options);
           await workspaces.updateOne({ _id: companyId }, { $inc: { revision: 1 } }, options);
-        }));
+        });
         return { bound: true };
       }
     }
@@ -364,15 +324,7 @@ export async function locationRequest({ request, state, user, session, limits, p
       position = safePosition(input);
       if (!position) fail(422, 'Invalid latitude, longitude or accuracy.');
     }
-    if (['office-in', 'visit-in'].includes(kind)) {
-      selfie = captureJpeg(body.selfie);
-      if (android && payload.selfieHash !== digest(selfie)) fail(422, 'Camera image did not match the signed report.');
-      try {
-        selfie = await sharp(selfie, { limitInputPixels: 4_000_000 }).rotate().resize(640, 640, { fit: 'inside', withoutEnlargement: true }).jpeg({ quality: 80 }).toBuffer();
-      } catch { fail(422, 'The captured selfie could not be decoded.'); }
-    }
-    const office = kind === 'office-in' && !offline && officeNetwork(request.headers) && validOfficeCode(companyId, payload.officeCode, now, process.env.LOCATION_OFFICE_QR_SECRET);
-    if (kind === 'office-in' && payload.officeCode && !office) fail(422, 'Office network or QR is invalid or expired.');
+    const office = kind === 'office-in' && !offline && officeNetwork(request.headers);
     if (android && kind !== 'bind' && payload.mock !== false) fail(422, 'Android mock-location state is missing.');
     const currentShift = state.shifts.find((s) => s.userId === employeeId && s.status === 'active');
     if (kind === 'ping' && android && !offline && payload.shiftId !== currentShift?.id) fail(409, 'The checked-in shift changed.');
@@ -395,7 +347,7 @@ export async function locationRequest({ request, state, user, session, limits, p
 
     const cutoff = kind === 'office-in' ? windowEnds(now, config) : null;
     if (kind === 'office-in' && (offline || !cutoff)) fail(422, 'Start a shift online during working hours.');
-    const result = await db.client.withSession((txn) => txn.withTransaction(async () => {
+    const result = await db.transaction(async (txn) => {
       const options = { session: txn };
       const workspaces = db.collection('crm_workspaces');
       const workspace = await workspaces.findOne({ _id: companyId }, options);
@@ -428,9 +380,8 @@ export async function locationRequest({ request, state, user, session, limits, p
         integrity, distanceM, radius, reasons: kind === 'ping' && !offline ? anomalies(recent.map((r) => ({ ...r.position, at: r.at })), position, now, interval, config, shift.startedAt) : [] }, config);
       if (verdict.status === 'rejected') fail(422, verdict.reasons[0]);
       const report = event({ _id: reportKey, type: 'report', kind, platform: action, ...verdict, ...(position ? { position } : {}),
-        ...(shift ? { shiftId: shift.id } : {}), ...(visit ? { visitId: visit.id } : {}), hasSelfie: !!selfie });
+        ...(shift ? { shiftId: shift.id } : {}), ...(visit ? { visitId: visit.id } : {}) });
       await audit.insertOne(report, options);
-      if (selfie) await selfies.insertOne({ _id: reportKey, companyId, employeeId, bytes: selfie, expiresAt }, options);
       const before = live.notifications.length;
       if ((verdict.status === 'suspicious' || verdict.flags?.length) && kind === 'ping') {
         const recipients = live.users.filter((member) => member.companyId === companyId && member.status === 'active' &&
@@ -441,7 +392,6 @@ export async function locationRequest({ request, state, user, session, limits, p
       const legacyPath = kind.startsWith('visit') ? '/visits/' + visit.id + (kind === 'visit-in' ? '/check-in' : '/check-out') :
         Object.entries(shiftRoutes).find(([, value]) => value === kind)?.[0];
       const note = typeof body.note === 'string' ? body.note.slice(0, 4000) : '';
-      const photo = kind === 'visit-out' && typeof body.photoDataUrl === 'string' && /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(body.photoDataUrl) ? body.photoDataUrl : null;
       let data;
       if (kind === 'shift-out' && !shift) data = { endedAt: now.toISOString(), status: 'ended' };
       else if (kind === 'ping' && offline) {
@@ -449,20 +399,20 @@ export async function locationRequest({ request, state, user, session, limits, p
         shift.pingCount = (shift.pingCount || 0) + 1;
         data = { recorded: 1, pingCount: shift.pingCount };
       } else data = executeRoute(live, 'POST', legacyPath, { user: staff, makeId: crmId, body: {
-        ...position, at: now.toISOString(), note, photoDataUrl: photo, offlineQueued: offline,
+        ...position, at: now.toISOString(), note, offlineQueued: offline,
         verification: verdict, trackingUntil: cutoff?.toISOString(), locationReportId: reportKey,
       } }).result;
       pruneWorkspaceLocation(live, companyId, now);
-      if (BSON.calculateObjectSize(live) > 14 * 1024 * 1024) fail(413, 'Workspace storage limit reached.');
+      if (Buffer.byteLength(JSON.stringify(live)) > 14 * 1024 * 1024) fail(413, 'Workspace storage limit reached.');
       await workspaces.updateOne({ _id: companyId, revision: workspace.revision }, { $set: { state: live }, $inc: { revision: 1 } }, options);
       return { data, live, notifications: live.notifications.slice(0, Math.max(0, live.notifications.length - before)) };
-    }));
+    });
     if (result.notifications.length) await deliverWorkspacePush(result.live, companyId, result.notifications).catch(() => {});
     return result.data;
   } catch (error) {
-    const message = error.code === 11000 ? 'This location report was already used.' : error instanceof ApiError ? error.message : 'Location verification service failed.';
+    const message = error.code === '23505' ? 'This location report was already used.' : error instanceof ApiError ? error.message : 'Location verification service failed.';
     await audit.insertOne(event({ type: 'rejection', kind: locationKinds.includes(kind) ? kind : 'unknown', platform: action, status: 'rejected', reasons: [message], ...(visit ? { visitId: visit.id } : {}) }));
-    if (error.code === 11000) fail(409, message);
+    if (error.code === '23505') fail(409, message);
     throw error;
   }
 }

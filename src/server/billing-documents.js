@@ -55,7 +55,7 @@ function validateMetadata(body) {
 async function finalize(db, key, user, session) {
   const documents = db.collection('crm_billing_documents');
   const chunks = db.collection('crm_billing_chunks');
-  const outcome = await db.client.withSession((transaction) => transaction.withTransaction(async () => {
+  const outcome = await db.transaction(async (transaction) => {
     const options = { session: transaction };
     const workspace = await db.collection('crm_workspaces').findOne({ _id: user.companyId }, options);
     const current = workspace?.state.users.find((member) => member.id === user.id && member.status === 'active');
@@ -72,38 +72,31 @@ async function finalize(db, key, user, session) {
     if (record.status === 'ready') return { document: publicDocument(record, clients) };
     if (record.expiresAt <= new Date()) throw new ApiError(410, 'This upload expired. Please generate the document again.');
     const hash = createHash('sha256');
-    let count = 0;
     let size = 0;
-    const cursor = chunks.find({ documentId: key }, options).sort({ index: 1 });
-    for await (const chunk of cursor) {
-      if (chunk.index !== count) throw new ApiError(409, 'Some PDF pages are still uploading. Retry saving.');
-      const bytes = Buffer.from(chunk.bytes.buffer);
+    for (let index = 0; index < record.chunkCount; index++) {
+      const chunk = await chunks.findOne({ _id: key + ':' + index }, options);
+      if (!chunk) throw new ApiError(409, 'Some PDF pages are still uploading. Retry saving.');
+      const bytes = chunk.bytes;
       hash.update(bytes);
       size += bytes.length;
-      count++;
     }
-    if (count !== record.chunkCount || size !== record.size || hash.digest('hex') !== record.hash) {
+    if (size !== record.size || hash.digest('hex') !== record.hash) {
       throw new ApiError(409, 'The uploaded PDF is incomplete or damaged. Retry saving.');
     }
-    await chunks.updateMany({ documentId: key }, { $unset: { expiresAt: '' } }, options);
+    await chunks.clearFields({ documentId: key }, ['expiresAt'], options);
     await documents.updateOne({ _id: key }, { $set: { status: 'ready' }, $unset: { expiresAt: '' } }, options);
     const state = workspace.state;
-    const activityCount = state.activities.length;
     const notificationCount = state.notifications.length;
     executeRoute(state, 'POST', '/billing/document-generated', {
       user: current, makeId: crmId, body: { id: record.id, kind: record.kind, number: record.number },
     });
-    const activities = state.activities.slice(0, state.activities.length - activityCount);
     const notifications = state.notifications.slice(0, state.notifications.length - notificationCount);
     await db.collection('crm_workspaces').updateOne({ _id: user.companyId }, {
       $inc: { revision: 1 },
-      $push: {
-        'state.activities': { $each: activities, $position: 0 },
-        'state.notifications': { $each: notifications, $position: 0 },
-      },
+      $set: { state },
     }, options);
     return { document: publicDocument(record, clients), state, notifications };
-  }));
+  });
   if (outcome.notifications?.length) {
     await deliverWorkspacePush(outcome.state, user.companyId, outcome.notifications)
       .catch((error) => console.warn('Billing push failed', { code: error.code || error.name }));
@@ -169,7 +162,7 @@ export async function billingDocumentRequest({ user, session, state, method, pat
     if (query.index == null || !Number.isInteger(index) || index < 0 || index >= record.chunkCount) throw missing();
     const chunk = await chunks.findOne({ documentId: key, index });
     if (!chunk) throw missing();
-    return { bytes: Buffer.from(chunk.bytes.buffer).toString('base64') };
+    return { bytes: chunk.bytes.toString('base64') };
   }
 
   if (method !== 'POST' || record.createdBy !== user.id) throw missing();

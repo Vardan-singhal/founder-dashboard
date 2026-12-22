@@ -2,7 +2,7 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
-import { Navigation, MapPin, LogOut, Camera, Pencil, Trash2, XCircle, CheckCircle2, AlertTriangle, CloudUpload, Phone, WifiOff } from 'lucide-react';
+import { Navigation, MapPin, LogOut, Pencil, Trash2, XCircle, CheckCircle2, AlertTriangle, CloudUpload, Phone, WifiOff } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/context/ToastContext';
 import { useAppState } from '@/context/AppStateContext';
@@ -12,7 +12,7 @@ import { visitsService, hasQueued } from '@/services';
 import { USE_MOCK_DATA } from '@/lib/config';
 import { VISIT_STATUSES } from '@/lib/constants';
 import { evaluateCheckIn, isLateArrival } from '@/lib/rules';
-import { cn, fmtDateTime, fmtTime, fmtDistance, fmtMinutes, readFileAsDataUrl } from '@/lib/utils';
+import { cn, fmtDateTime, fmtTime, fmtDistance, fmtMinutes } from '@/lib/utils';
 import { Badge, Button, Card, ConfirmDialog, DescriptionList, ErrorState, Field, Modal, PageHeader, Skeleton, StatusBadge, Textarea } from '@/components/ui';
 import { LocationCheckIn, VerificationBadge } from '@/components/LocationCheckIn';
 import { MapView } from '@/components/MapView';
@@ -84,10 +84,9 @@ export default function VisitDetailPage() {
   </div>;
 }
 function CheckOutModal({ open, onClose, onSubmit }) {
-  const [note, setNote] = useState(''); const [photo, setPhoto] = useState(null); const [busy, setBusy] = useState(false);
-  useEffect(() => { if (open) { setNote(''); setPhoto(null); } }, [open]);
-  return <Modal open={open} onClose={onClose} title="Check out" description="Add a short visit note and an optional photo." size="sm" footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button variant="success" size="lg" loading={busy} onClick={async () => { setBusy(true); try { await onSubmit({ note, photoDataUrl: photo }); onClose(); } finally { setBusy(false); } }}>Complete visit</Button></>}>
-    <div className="space-y-4"><Field label="Visit note"><Textarea rows={4} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Outcome, next steps, who you met…" /></Field>
-      <Field label="Photo (optional)"><label className="flex h-32 cursor-pointer flex-col items-center justify-center rounded-[16px] border border-dashed border-[var(--control-border)] bg-[var(--input)] text-sm text-[var(--muted)] transition-colors hover:border-[var(--blue)]">{photo ? <img src={photo} alt="preview" className="h-full rounded-lg object-cover" /> : <><Camera className="mb-1 h-6 w-6" />Tap to take or choose a photo</>}<input type="file" accept="image/*" capture="environment" className="hidden" onChange={async (e) => { const file = e.target.files?.[0]; if (file) setPhoto(await readFileAsDataUrl(file, 800)); }} /></label></Field></div>
+  const [note, setNote] = useState(''); const [busy, setBusy] = useState(false);
+  useEffect(() => { if (open) setNote(''); }, [open]);
+  return <Modal open={open} onClose={onClose} title="Check out" size="sm" footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button variant="success" size="lg" loading={busy} onClick={async () => { setBusy(true); try { await onSubmit({ note }); onClose(); } finally { setBusy(false); } }}>Complete visit</Button></>}>
+    <Field label="Visit note"><Textarea rows={4} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Outcome, next steps, who you met…" /></Field>
   </Modal>;
 }

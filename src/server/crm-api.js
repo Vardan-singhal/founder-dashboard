@@ -147,10 +147,10 @@ async function register(request, { workspaces, sessions, limits }, body, token) 
   return issueSession(request, sessions, user, password, { user, company }, token);
 }
 
-async function login(request, { workspaces, sessions, limits }, body, token) {
+async function login(request, { sessions, limits }, body, token) {
   await rateLimit(request, limits, 'login', 20, 600);
   const email = emailAddress(body.email);
-  const workspace = await workspaces.findOne({ 'state.users.email': email });
+  const workspace = await getDb().workspaceByEmail(email);
   const user = workspace?.state.users.find((member) => member.email === email);
   const password = user && workspace.state.passwords[user.id];
   if (!await verifyPassword(body.password, password) || !user) throw unauthorized();
@@ -423,7 +423,7 @@ export async function crmRequest(request, { params }) {
     return await authenticated(request, collections, path, query, body, token);
   } catch (failure) {
     let error = failure;
-    if (error.code === 11000) error = new ApiError(409, 'This email address is already in use.');
+    if (error.code === '23505' && error.constraint === 'crm_account_emails_pkey') error = new ApiError(409, 'This email address is already in use.');
     if (error instanceof ApiError) {
       return NextResponse.json({ error: { message: error.message, code: error.code } }, { status: error.status, headers });
     }

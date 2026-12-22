@@ -109,19 +109,17 @@ internal class LocationClient(context: Context) {
 
     private fun account() = store.get("account") ?: error("Sign in before sending a location report.")
 
-    suspend fun submit(payload: JSONObject, selfie: String? = null): JSONObject {
+    suspend fun submit(payload: JSONObject): JSONObject {
         val key = DeviceKey(account())
         val kind = payload.getString("kind")
         if (!payload.optBoolean("offline") && provider == null) {
             try { primeIntegrity() } catch (cancel: CancellationException) { throw cancel } catch (_: Exception) { /* Server will retain an unverified report. */ }
         }
         if (kind == "bind") payload.put("publicKey", key.publicKey())
-        if (selfie != null) payload.put("selfieHash", hexSha256(android.util.Base64.decode(selfie.substringAfter(','), android.util.Base64.DEFAULT)))
         val challenge = api.obj("/location/challenge", JSONObject().put("kind", kind).put("visitId", payload.opt("visitId")))
         payload.put("challenge", challenge.getString("challenge"))
         val bytes = payload.toString().toByteArray(Charsets.UTF_8)
         val body = JSONObject().put("payload", url64(bytes)).put("signature", key.sign(bytes))
-        if (selfie != null) body.put("selfie", selfie)
         if (!payload.optBoolean("offline") && !payload.optBoolean("mock")) integrityToken(bytes)?.let { body.put("integrityToken", it) }
         return api.obj("/location/android", body)
     }

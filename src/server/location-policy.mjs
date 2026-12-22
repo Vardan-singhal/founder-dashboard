@@ -49,17 +49,6 @@ export function secureEqual(a, b) {
   return left.length === right.length && timingSafeEqual(left, right);
 }
 
-export function officeCode(companyId, now, secret) {
-  if (!secret || secret.length < 32) return null;
-  const slot = Math.floor(now.getTime() / 30000);
-  return slot + '.' + mac(secret, companyId + ':' + slot);
-}
-
-export function validOfficeCode(companyId, code, now, secret) {
-  const expected = officeCode(companyId, now, secret);
-  return expected !== null && secureEqual(expected, code);
-}
-
 export function officeNetwork(headers, env = process.env) {
   if (env.VERCEL !== '1') return false;
   const ip = headers.get('x-vercel-forwarded-for')?.trim();
@@ -88,7 +77,7 @@ export function judge({ platform, kind, mock, fixAgeMs, offline, position, offic
   }
   if (reasons.length) return { status: 'suspicious', reasons, flags: reasons };
   if (platform === 'android' && !integrity) return { status: 'unverified', reasons: ['Play Integrity unavailable'] };
-  if (kind === 'office-in' && office) return { status: 'verified', reasons: ['Office network and current office QR matched'] };
+  if (kind === 'office-in' && office) return { status: 'verified', reasons: ['Configured office network matched'] };
   if (kind === 'visit-in' && otp && position && distanceM != null) return { status: 'verified', reasons: ['Client OTP and visit radius matched'] };
   if (kind === 'ping' && platform === 'android' && integrity) return { status: 'verified', reasons: ['Registered device signature and Play Integrity matched'] };
   return { status: 'unverified', reasons: [position ? 'No independent proof of presence' : 'No location proof for this action'] };

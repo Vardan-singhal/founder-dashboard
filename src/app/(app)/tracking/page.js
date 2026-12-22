@@ -28,7 +28,7 @@ function Tracking() {
       ...(user.role === 'manager' ? [{ key: 'me', label: 'My shift', icon: Smartphone }] : []),
       ...(!USE_MOCK_DATA ? [{ key: 'review', label: 'Verification review', icon: ShieldCheck }] : []),
     ]} />}
-    {tab === 'review' && !isEmployee && !USE_MOCK_DATA ? <LocationReview owner={user.role === 'owner'} /> : user.role !== 'owner' && tab === 'me' ? <MyShift /> : <TeamView />}
+    {tab === 'review' && !isEmployee && !USE_MOCK_DATA ? <LocationReview /> : user.role !== 'owner' && tab === 'me' ? <MyShift /> : <TeamView />}
     <p className="mt-6 text-xs text-slate-500">Interval: every {settings?.trackingIntervalMin || 5} min · Retention: {settings?.retentionDays || 60} days · Visit radius: {settings?.visitRadiusM || 150} m{user.role === 'owner' && <> · <Link href="/settings?tab=automation" className="text-indigo-600 hover:underline">Change settings</Link></>}</p>
   </div>;
 }
@@ -42,7 +42,7 @@ function ConsentScreen({ onAccepted }) {
         ['Only while the app is open', 'The web app collects a position every ' + (settings?.trackingIntervalMin || 5) + ' minutes while Founder OS is visible. Android companion tracking shows a visible Android notification.'],
         ['You see what your manager sees', 'The exact same map, path and timestamps are visible to you in "My shift".'],
         ['Limited retention', `Location history is kept for ${settings?.retentionDays || 60} days and then deleted automatically.`],
-        ['Check-in evidence', 'Check-in records the server time and a camera selfie for private review. Office visits can also use a rotating QR and network match, and field visits can use a code sent to the registered client.'],
+        ['Check-in evidence', 'Check-in records the server time. Office check-ins can use the configured office network, and field visits can use a code sent to the registered client.'],
         ['Purpose', 'Route planning, visit verification and safety of field staff — not surveillance of personal time.'],
       ].map(([t, d]) => <li key={t} className="flex gap-3"><ShieldCheck className="mt-0.5 h-5 w-5 shrink-0 text-emerald-600" /><div><p className="font-medium">{t}</p><p className="text-slate-500">{d}</p></div></li>)}</ul>
       <Checkbox label="I understand and agree to shift-based location tracking as described above." checked={ok} onChange={(e) => setOk(e.target.checked)} />

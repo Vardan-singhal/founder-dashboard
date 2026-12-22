@@ -19,12 +19,12 @@ function resetUrl(token) {
   return url.href;
 }
 
-export async function requestPasswordReset(request, { workspaces, limits }, body) {
+export async function requestPasswordReset(request, { limits }, body) {
   await rateLimit(request, limits, 'forgot-password', 12, 3600);
   const email = emailAddress(body.email);
   // Apply the account limit to all addresses, including unregistered ones.
   await rateLimit(request, limits, 'forgot-account:' + digest(email), 3, 3600, true);
-  const workspace = await workspaces.findOne({ 'state.users.email': email });
+  const workspace = await getDb().workspaceByEmail(email);
   const user = workspace?.state.users.find((member) => member.email === email && member.status === 'active');
   const credential = user && workspace.state.passwords[user.id];
   if (!credential) return { ok: true };

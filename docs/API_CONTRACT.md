@@ -6,7 +6,7 @@ This document is the single source of truth for the backend. The frontend servic
 
 - Base URL: `{API_BASE_URL}` (e.g. `https://api.example.com/api/v1`). All paths below are relative to it.
 - Format: JSON request and response bodies. `Content-Type: application/json`.
-- Auth uses an HTTP-only session cookie in the built-in MongoDB API. External API implementations can use `Authorization: Bearer <token>`. Login, registration, and website enquiry intake are public routes.
+- Auth uses an HTTP-only session cookie in the built-in PostgreSQL API. External API implementations can use `Authorization: Bearer <token>`. Login, registration, and website enquiry intake are public routes.
 - Success envelope: `{ "data": <payload>, "meta"?: {...} }`. The frontend unwraps `data`.
 - Error envelope: `{ "error": { "code": "VALIDATION|UNAUTHENTICATED|FORBIDDEN|NOT_FOUND|DUPLICATE|ERROR", "message": "human readable", "details"?: {...} } }` with HTTP status 400/401/403/404/409/422/500.
 - Lists: query params `page` (1-based), `pageSize` (default 20, max 500), `q` (free text), `sort` (field), `order` (`asc|desc`) plus entity filters. Comma separated filter values mean IN. Response: `{ items: [], total, page, pageSize, totalPages }`.

@@ -12,12 +12,12 @@ Use Node.js 20.19 or later.
 
 ```bash
 npm install
-cp .env.example .env     # defaults to mock mode
+cp .env.example .env     # set DATABASE_URL before starting
 npm run dev              # http://localhost:3000
 npm run build && npm start
 ```
 
-Demo accounts (mock mode, password `password123`):
+For the browser-only demo, set `NEXT_PUBLIC_USE_MOCK_DATA=true`. Demo accounts use password `password123`.
 
 | Role | Email |
 |---|---|
@@ -30,11 +30,9 @@ Demo accounts (mock mode, password `password123`):
 
 A **development-only role switcher** ("Dev: view as") sits in the top bar whenever mock mode is on (`NEXT_PUBLIC_ENABLE_ROLE_SWITCHER`), so every role can be exercised without logging out.
 
-### MongoDB and Gmail SMTP
+### PostgreSQL and Gmail SMTP
 
-In your local `.env`, fill in `MONGODB_URI` with your MongoDB connection string and set `MONGODB_DB` to the database name. For a standard local MongoDB instance, use `mongodb://127.0.0.1:27017`. For Atlas, use the connection string from Atlas with your database user's credentials. Restart Next.js after changing `.env`. With the app running, `GET /api/health` pings MongoDB and returns HTTP 200 on success or HTTP 503 when the connection is unavailable.
-
-If Node.js fails the SRV lookup for a `mongodb+srv://` connection string, you can set `MONGODB_DNS_SERVERS` to the IP address of a working DNS resolver on your network. Use commas between multiple addresses. The override applies to DNS queries in the CRM's Node.js process. Update the setting if you switch networks and the configured resolver is no longer reachable.
+Create an empty PostgreSQL database and set `DATABASE_URL` in `.env`. The CRM creates its tables in `DATABASE_SCHEMA` (default `founder_crm`) on the first request. The database role needs permission to create that schema or to create objects in a schema it already owns. Restart Next.js after changing `.env`. Open `/api/health` to confirm the connection, then register the first owner at `/register`.
 
 Set `SMTP_USER` to the Gmail sender and put its Gmail app password in `SMTP_APP_PASSWORD`. The example uses `smtp.gmail.com` on port 465 with TLS. Gmail requires 2-Step Verification for app passwords. Keep the connection string and app password in the ignored `.env` file or your deployment's server environment. [Google app password instructions](https://support.google.com/accounts/answer/185833)
 
@@ -60,8 +58,8 @@ src/app/
   (app)/dashboard, leads, leads/[id], enquiries, clients, clients/[id], projects, projects/[id],
        tasks, meetings, visits, visits/[id], tracking, employees, employees/[id], action-centre,
        reports, notifications, activity, search, settings, settings/integrations, settings/permissions
-  api/health                  ← MongoDB connectivity check
-src/db/index.ts               ← shared MongoDB client for server code
+  api/health                  ← PostgreSQL connectivity check
+src/db/postgres.mjs           ← PostgreSQL pool and schema initialization
 src/server/mail.mjs           ← server-side SMTP mailer
 src/lib/config.js             ← USE_MOCK_DATA, API_BASE_URL and friends
 src/lib/constants.js          ← stages, statuses, modules, actions
@@ -85,7 +83,7 @@ src/components/               ← ui.js kit, DataTable, KanbanBoard, MapView, Ad
 
 ## 4. Deploying the live CRM
 
-1. Set `MONGODB_URI` and `MONGODB_DB` in the server environment. For Vercel, configure them for each environment where the live CRM runs.
+1. Set `DATABASE_URL` and optionally `DATABASE_SCHEMA` in the server environment.
 2. Set these frontend variables before building or deploying:
 
    ```
@@ -97,7 +95,7 @@ src/components/               ← ui.js kit, DataTable, KanbanBoard, MapView, Ad
 3. Create the owner through `/register`, then add managers and employees from Employees. Demo accounts and records are scoped to browser storage and are separate from live accounts.
 4. Check `/api/health`, create a lead, and sign in as the assigned manager from a second browser session to verify persistence and role access.
 
-The built-in API uses an HTTP-only session cookie. An owner can reset a staff password from the employee profile. MongoDB uses the `crm_workspaces`, `crm_sessions`, and `crm_rate_limits` collections. Each workspace is stored as one document with a 14 MiB application limit and revision-checked writes. Larger workspaces or sustained attachment use require a storage model with separate record and file collections.
+The built-in API uses an HTTP-only session cookie. An owner can reset a staff password from the employee profile. PostgreSQL stores workspace state as JSONB with a 14 MiB application limit and revision-checked writes. Sessions, location records, and billing documents use separate tables. PDF chunks use PostgreSQL's `bytea` type.
 
 In live mode, creating staff sends a welcome email through the configured SMTP account. Staff sign in with their email address and a temporary password, set a new password, then sign in again. Temporary passwords expire after 24 hours. Use **Resend invitation** on the staff profile to replace an expired or undelivered invitation. Set the optional server variable `CRM_PUBLIC_URL` if emails should use a specific public hostname.
 
