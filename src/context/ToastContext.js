@@ -29,13 +29,13 @@ export function ToastProvider({ children }) {
   return (
     <Ctx.Provider value={toast}>
       {children}
-      <div className="pointer-events-none fixed inset-x-0 bottom-24 z-[100] flex flex-col items-center gap-2 px-4 sm:bottom-5 sm:items-end">
+      <div className="pointer-events-none fo-toast-stack fixed inset-x-0 bottom-24 z-[100] flex flex-col items-center gap-2 px-4 sm:bottom-5 sm:items-end">
         {items.map((t) => {
           const Icon = icons[t.type];
           return (
             <div key={t.id} role="status" className="fo-toast pointer-events-auto flex w-full max-w-md items-start gap-3 p-4 text-[var(--text)]">
               <span className={cn('flex h-8 w-8 shrink-0 items-center justify-center rounded-full', tones[t.type])}><Icon className="h-4 w-4" strokeWidth={2} /></span>
-              <div className="flex-1 pt-0.5 text-[13px] leading-relaxed">{t.message}{t.action && <button onClick={() => { t.action.onClick(); dismiss(t.id); }} className="ml-2 font-bold text-[var(--link)] underline">{t.action.label}</button>}</div>
+              <div className="min-w-0 flex-1 break-words pt-0.5 text-[13px] leading-relaxed">{t.message}{t.action && <button onClick={() => { t.action.onClick(); dismiss(t.id); }} className="ml-2 font-bold text-[var(--link)] underline">{t.action.label}</button>}</div>
               <button onClick={() => dismiss(t.id)} aria-label="Dismiss notification" className="text-[var(--muted)] transition-opacity hover:opacity-70"><X className="h-4 w-4" /></button>
             </div>
           );

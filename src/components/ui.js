@@ -72,8 +72,8 @@ export function SearchInput({ value, onChange, placeholder = 'Search…', classN
 export function Card({ title, subtitle, actions, children, className, bodyClassName, padded = true, icon, eyebrow, dense = false, hover = false }) {
   const cardIcon = icon || (title ? Layers3 : null);
   return (
-    <section className={cn(dense ? 'fo-glass-strong' : 'fo-glass', 'fo-card', hover && 'fo-lift', className)}>
-      {(title || actions || eyebrow) && <header className="flex items-start justify-between gap-4 border-b border-[var(--divider)] px-5 py-4 sm:px-6 sm:py-5">
+    <section className={cn(dense ? 'fo-glass-strong' : 'fo-glass', 'fo-card min-w-0', hover && 'fo-lift', className)}>
+      {(title || actions || eyebrow) && <header className="flex shrink-0 items-start justify-between gap-4 border-b border-[var(--divider)] px-5 py-4 sm:px-6 sm:py-5">
         <div className="flex min-w-0 items-start gap-3">{cardIcon && <IconChip icon={cardIcon} tone="peach" className="mt-0.5 h-10 w-10 shrink-0" />}<div className="min-w-0">{eyebrow && <p className="fo-eyebrow mb-1">{eyebrow}</p>}{title && <h3 className="text-base font-bold leading-snug text-[var(--heading)] dark:text-[var(--slate-600)]">{title}</h3>}{subtitle && <p className="mt-0.5 text-[13px] leading-relaxed text-[var(--muted)]">{subtitle}</p>}</div></div>
         {actions && <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">{actions}</div>}
       </header>}
@@ -86,7 +86,7 @@ export function PageHeader({ title, subtitle, actions, back, badge, eyebrow }) {
   return (
     <div className="fo-glass fo-panel mb-6 flex flex-col gap-4 p-5 sm:flex-row sm:items-start sm:justify-between sm:p-6">
       <div className="min-w-0">{back && <Link href={back} className="mb-2 inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--muted)] transition-colors hover:text-[var(--link)]"><ArrowLeft className="h-3.5 w-3.5" />Back</Link>}{eyebrow && <p className="fo-eyebrow mb-1.5">{eyebrow}</p>}<div className="flex flex-wrap items-center gap-2.5"><h1 className="text-[22px] font-bold leading-tight text-[var(--heading)] dark:text-[var(--slate-600)]">{title}</h1>{badge}</div>{subtitle && <div className="mt-1.5 max-w-3xl text-sm leading-relaxed text-[var(--muted)]">{subtitle}</div>}</div>
-      {actions && <div className="flex flex-wrap items-center gap-2 sm:justify-end">{actions}</div>}
+      {actions && <div className="flex min-w-0 flex-wrap items-center gap-2 sm:justify-end">{actions}</div>}
     </div>
   );
 }
@@ -146,9 +146,9 @@ export function Modal({ open, onClose, title, description, children, footer, siz
     <div className="fixed inset-0 z-[90] flex items-end justify-center sm:items-center sm:p-5" role="dialog" aria-modal="true" aria-label={typeof title === 'string' ? title : undefined}>
       <div className="fo-scrim absolute inset-0" onClick={onClose} />
       <div className={cn('fo-modal relative flex max-h-[92vh] w-full flex-col', w)}>
-        <div className="flex items-start justify-between gap-4 border-b border-[var(--divider)] px-5 py-5 sm:px-6"><div><h2 className="text-lg font-bold text-[var(--heading)] dark:text-[var(--slate-600)]">{title}</h2>{description && <p className="mt-1 text-[13px] leading-relaxed text-[var(--muted)]">{description}</p>}</div><IconButton icon={X} label="Close" size="sm" onClick={onClose} /></div>
-        <div className="flex-1 overflow-y-auto px-5 py-5 sm:px-6">{children}</div>
-        {footer && <div className="flex flex-wrap items-center justify-end gap-2 border-t border-[var(--divider)] px-5 py-4 sm:px-6">{footer}</div>}
+        <div className="flex shrink-0 items-start justify-between gap-4 border-b border-[var(--divider)] px-5 py-5 sm:px-6"><div><h2 className="text-lg font-bold text-[var(--heading)] dark:text-[var(--slate-600)]">{title}</h2>{description && <p className="mt-1 text-[13px] leading-relaxed text-[var(--muted)]">{description}</p>}</div><IconButton icon={X} label="Close" size="sm" onClick={onClose} /></div>
+        <div className="min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain px-4 py-4 sm:px-6 sm:py-5">{children}</div>
+        {footer && <div className="fo-overlay-footer flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-[var(--divider)] px-5 py-4 sm:px-6">{footer}</div>}
       </div>
     </div>, document.body);
 }
@@ -159,9 +159,9 @@ export function Drawer({ open, onClose, title, subtitle, children, footer, width
     <div className="fixed inset-0 z-[90]" role="dialog" aria-modal="true" aria-label={typeof title === 'string' ? title : undefined}>
       <div className="fo-scrim absolute inset-0" onClick={onClose} />
       <aside className={cn('fo-drawer absolute inset-y-0 right-0 flex w-full flex-col', width)}>
-        <div className="flex items-start justify-between gap-4 border-b border-[var(--divider)] px-5 py-5 sm:px-6"><div className="min-w-0"><h2 className="truncate text-lg font-bold text-[var(--heading)] dark:text-[var(--slate-600)]">{title}</h2>{subtitle && <div className="mt-1 text-[13px] text-[var(--muted)]">{subtitle}</div>}</div><IconButton icon={X} label="Close" size="sm" onClick={onClose} /></div>
-        <div className="flex-1 overflow-y-auto px-5 py-5 sm:px-6">{children}</div>
-        {footer && <div className="flex flex-wrap items-center justify-end gap-2 border-t border-[var(--divider)] px-5 py-4 sm:px-6">{footer}</div>}
+        <div className="flex shrink-0 items-start justify-between gap-4 border-b border-[var(--divider)] px-5 py-5 sm:px-6"><div className="min-w-0"><h2 className="truncate text-lg font-bold text-[var(--heading)] dark:text-[var(--slate-600)]">{title}</h2>{subtitle && <div className="mt-1 text-[13px] text-[var(--muted)]">{subtitle}</div>}</div><IconButton icon={X} label="Close" size="sm" onClick={onClose} /></div>
+        <div className="min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain px-4 py-4 sm:px-6 sm:py-5">{children}</div>
+        {footer && <div className="fo-overlay-footer flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-[var(--divider)] px-5 py-4 sm:px-6">{footer}</div>}
       </aside>
     </div>, document.body);
 }
@@ -186,7 +186,7 @@ export function Tabs({ tabs, value, onChange, className }) {
   return <div role="tablist" className={cn('flex w-full gap-1 overflow-x-auto rounded-full border border-[var(--glass-border)] bg-[var(--glass-soft)] p-1', className)}>{tabs.map((t) => <button key={t.key} type="button" role="tab" aria-selected={value === t.key} onClick={() => onChange(t.key)} className={cn('flex min-h-10 shrink-0 items-center justify-center gap-2 rounded-full px-4 text-[13px] font-semibold transition-all duration-200', value === t.key ? 'bg-white text-[var(--indigo)] shadow-sm dark:bg-white/12 dark:text-[var(--slate-600)]' : 'text-[var(--muted)] hover:bg-[var(--hover)] hover:text-[var(--text)]')}>{t.icon && <t.icon className="h-4 w-4" strokeWidth={1.8} />}{t.label}{t.count != null && <span className={cn('rounded-full px-2 py-0.5 text-[10px] font-bold', value === t.key ? 'bg-[var(--lavender)] text-[var(--indigo)] dark:bg-white/10 dark:text-[var(--slate-600)]' : 'bg-[var(--header-tint)] text-[var(--muted)]')}>{t.count}</span>}</button>)}</div>;
 }
 export function Segmented({ options, value, onChange, className }) {
-  return <div className={cn('inline-flex rounded-full border border-[var(--glass-border)] bg-[var(--glass-soft)] p-1', className)}>{options.map((o) => <button key={o.value} type="button" aria-pressed={value === o.value} onClick={() => onChange(o.value)} className={cn('flex min-h-9 items-center gap-1.5 rounded-full px-3.5 text-[13px] font-semibold transition-all duration-200', value === o.value ? 'bg-white text-[var(--indigo)] shadow-sm dark:bg-white/12 dark:text-[var(--slate-600)]' : 'text-[var(--muted)] hover:text-[var(--text)]')}>{o.icon && <o.icon className="h-4 w-4" strokeWidth={1.8} />}<span className={o.hideLabel ? 'sr-only sm:not-sr-only' : ''}>{o.label}</span></button>)}</div>;
+  return <div className={cn('fo-segmented inline-flex max-w-full rounded-full border border-[var(--glass-border)] bg-[var(--glass-soft)] p-1', className)}>{options.map((o) => <button key={o.value} type="button" aria-pressed={value === o.value} onClick={() => onChange(o.value)} className={cn('flex min-h-9 items-center gap-1.5 rounded-full px-3.5 text-[13px] font-semibold transition-all duration-200', value === o.value ? 'bg-white text-[var(--indigo)] shadow-sm dark:bg-white/12 dark:text-[var(--slate-600)]' : 'text-[var(--muted)] hover:text-[var(--text)]')}>{o.icon && <o.icon className="h-4 w-4" strokeWidth={1.8} />}<span className={o.hideLabel ? 'sr-only sm:not-sr-only' : ''}>{o.label}</span></button>)}</div>;
 }
 export function Pagination({ page, totalPages, total, pageSize, onChange }) {
   if (!total) return null; const from = (page - 1) * pageSize + 1, to = Math.min(total, page * pageSize);

@@ -4,8 +4,8 @@ import { APP_NAME, USE_MOCK_DATA } from '@/lib/config';
 
 export default function AuthLayout({ children }) {
   return (
-    <div className="min-h-screen px-4 py-6 sm:px-8 sm:py-10">
-      <div className="mx-auto grid min-h-[calc(100vh-48px)] max-w-[1440px] auth-shell overflow-hidden rounded-[32px] border border-white/60 bg-white/55 shadow-[0_8px_30px_rgba(80,70,140,0.12)] backdrop-blur-[20px] dark:border-white/14 dark:bg-white/8 lg:grid-cols-[1.05fr_.95fr]">
+    <div className="fo-auth-page min-h-dvh px-4 py-6 sm:px-8 sm:py-10">
+      <div className="mx-auto grid min-h-[calc(100dvh-48px)] max-w-[1440px] auth-shell overflow-hidden rounded-[32px] border border-white/60 bg-white/55 shadow-[0_8px_30px_rgba(80,70,140,0.12)] backdrop-blur-[20px] dark:border-white/14 dark:bg-white/8 lg:grid-cols-[1.05fr_.95fr]">
         <aside className="relative hidden flex-col justify-between overflow-hidden bg-[#3A2F6B] p-10 text-white lg:flex xl:p-14">
           <div className="absolute -right-24 -top-24 h-80 w-80 rounded-full bg-[#A9C4EC]/20" />
           <div className="absolute -bottom-32 -left-20 h-96 w-96 rounded-full bg-[#F6B79E]/20" />
@@ -30,7 +30,7 @@ export default function AuthLayout({ children }) {
             {USE_MOCK_DATA && <Link href="/login" className="inline-flex items-center gap-1.5 font-semibold text-white hover:text-[#FBD3C0]">Explore the demo <ArrowRight className="h-3.5 w-3.5" /></Link>}
           </div>
         </aside>
-        <main className="flex items-center justify-center px-5 py-10 sm:px-10 xl:px-16">
+        <main className="flex min-w-0 items-center justify-center px-4 py-7 sm:px-10 sm:py-10 xl:px-16">
           <div className="w-full max-w-md">{children}</div>
         </main>
       </div>

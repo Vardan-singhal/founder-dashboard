@@ -269,6 +269,7 @@ route('POST', '/leads/:id/reopen', (ctx) => { ctx.assert('leads', 'edit'); const
 // ---------- Enquiry intake (website, webhook, test, manual) ----------
 export function intakeEnquiry(ctx, { website, payload, source, actorIsSystem = true }) {
   const { db, uid, iso, notify } = ctx; const companyId = website?.companyId || ctx.user?.companyId;
+  const actor = actorIsSystem ? { actorId: null, actorName: 'Website (' + (website?.label || 'enquiry') + ')' } : { actorId: ctx.user.id, actorName: ctx.user.name };
   const systemUser = { companyId }; const leads = coll(db, systemUser, 'leads');
   const normalized = { name: payload.name || payload.full_name || 'Website visitor', phone: payload.phone || payload.mobile || '', email: payload.email || '', message: payload.message || payload.requirement || '', pageUrl: payload.pageUrl || payload.page_url || '', campaign: payload.campaign || payload.utm_campaign || '', tags: payload.tags || [] };
   const dup = findDuplicateLead(leads, normalized);
@@ -282,14 +283,14 @@ export function intakeEnquiry(ctx, { website, payload, source, actorIsSystem = t
     const active = coll(db, systemUser, 'users').filter((u) => u.status === 'active').map((u) => u.id);
     const assignment = workspaceConfig(db, companyId).settings.assignment;
     const rr = nextRoundRobinAssignee(assignment, active);
-    if (rr.assigneeId) { lead.assigneeId = rr.assigneeId; assignment.cursor = rr.cursor; notify(rr.assigneeId, { type: 'lead', title: 'New enquiry auto-assigned to you', body: `${lead.name} via ${website?.label || 'website'}`, link: `/leads/${lead.id}`, self: true }); logAct('lead.auto_assigned', lead, { assigneeId: rr.assigneeId }); }
+    if (rr.assigneeId) { lead.assigneeId = rr.assigneeId; assignment.cursor = rr.cursor; notify(rr.assigneeId, { type: 'lead', ...actor, title: 'New enquiry auto-assigned to you', body: `${lead.name} via ${website?.label || 'website'}`, link: `/leads/${lead.id}`, self: true }); logAct('lead.auto_assigned', lead, { assigneeId: rr.assigneeId }); }
   }
   const enquiry = { id: uid('e'), companyId, websiteId: website?.id || null, ...normalized, receivedAt: iso, leadId: lead.id, status: source === 'manual' && !dup ? 'manual' : status, duplicateOfLeadId: dup ? dup.id : null, raw: payload };
   db.enquiries.unshift(enquiry);
   db.submissions.unshift({ id: uid('sub'), companyId, websiteId: website?.id || null, receivedAt: iso, status: dup ? 'duplicate' : 'accepted', enquiryId: enquiry.id, leadId: lead.id, payload, source });
   if (website) { website.submissionsCount = (website.submissionsCount || 0) + 1; website.lastSubmissionAt = iso; }
   const recipients = coll(db, systemUser, 'users').filter((u) => ['owner', 'manager'].includes(u.role) && u.status === 'active').map((u) => u.id);
-  notify(recipients, { type: 'enquiry', title: dup ? 'Duplicate enquiry attached' : lead.assigneeId ? 'New website enquiry (auto-assigned)' : 'New website enquiry', body: `${normalized.name}${website ? ` via ${website.label}` : ''}`, link: dup || lead.assigneeId ? `/leads/${lead.id}` : '/enquiries', self: true });
+  notify(recipients, { type: 'enquiry', ...actor, title: dup ? 'Duplicate enquiry attached' : lead.assigneeId ? 'New website enquiry (auto-assigned)' : 'New website enquiry', body: `${normalized.name}${website ? ` via ${website.label}` : ''}`, link: dup || lead.assigneeId ? `/leads/${lead.id}` : '/enquiries', self: true });
   return { enquiry, lead, duplicate: !!dup };
 }
 route('POST', '/public/enquiries', (ctx) => {

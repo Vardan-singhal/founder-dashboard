@@ -141,7 +141,7 @@ function buildCtx(database, user, params, query, body, makeId) {
     db: database, user, config, params, query, body: body || {}, now, iso: now.toISOString(), uid: makeId,
     can(module, action) { if (!user) return false; if (user.role === 'owner') return true; return !!config.permissions?.[user.role]?.[module]?.[action]; },
     assert(module, action) { if (!ctx.can(module, action)) throw new ApiError(403, `Your role is not allowed to ${action} ${module.replace('_', ' ')}`); },
-    notify(userIds, n) { [...new Set((Array.isArray(userIds) ? userIds : [userIds]).filter(Boolean))].forEach((userId) => { const recipient = database.users.find((entry) => entry.id === userId); if (!recipient || (user && recipient.companyId !== user.companyId) || (userId === user?.id && !n.self)) return; database.notifications.unshift({ id: makeId('ntf'), companyId: recipient.companyId, userId, read: false, createdAt: ctx.iso, channel: 'in_app', ...n }); }); },
+    notify(userIds, n) { [...new Set((Array.isArray(userIds) ? userIds : [userIds]).filter(Boolean))].forEach((userId) => { const recipient = database.users.find((entry) => entry.id === userId); if (!recipient || (user && recipient.companyId !== user.companyId) || (userId === user?.id && !n.self)) return; database.notifications.unshift({ id: makeId('ntf'), companyId: recipient.companyId, userId, read: false, createdAt: ctx.iso, channel: 'in_app', actorId: user?.id || null, actorName: user?.name || 'Founder OS', ...n }); }); },
     log(action, entityType, entityId, entityName, meta = {}) { database.activities.unshift({ id: makeId('act'), companyId: user.companyId, actorId: user.id, actorName: user.name, action, entityType, entityId, entityName, meta, at: ctx.iso }); },
   };
   return ctx;
@@ -229,9 +229,12 @@ export function executeRoute(database, method, pathname, { user, query = {}, bod
           : ['tasks', 'meetings'].includes(collection) ? `/${collection}?open=${activity.entityId}`
             : `/${collection}/${activity.entityId}`
         : '/activity';
+      const automated = activity.action === 'visit.auto_missed' || !activity.actorId;
+      const actorName = activity.action === 'visit.auto_missed' ? 'Founder OS' : activity.actorName || user.name;
       ctx.notify([...recipients].filter((id) => !notified.has(id)), {
+        actorId: automated ? null : activity.actorId, actorName,
         type: activity.entityType, title: `${activity.entityType === 'user' ? 'Staff account' : activity.entityType} ${action}`,
-        body: `${user.name}: ${activity.entityName || action}`, link,
+        body: `${actorName}: ${activity.entityName || action}`, link,
       });
     }
   }

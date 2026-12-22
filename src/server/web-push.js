@@ -78,6 +78,13 @@ export async function pushRequest({ user, session, path, body }) {
   throw new ApiError(404, 'Push endpoint not found.');
 }
 
+function pushMessage(notification) {
+  const actor = notification.actorName || 'Founder OS';
+  const action = notification.title || 'CRM update';
+  const title = action.startsWith(actor + ' ') || action.startsWith(actor + ':') ? action : actor + ': ' + action;
+  return { title: title.slice(0, 160), body: String(notification.body || '').slice(0, 500) };
+}
+
 export async function deliverWorkspacePush(state, companyId, notifications) {
   if (!vapidDetails() || !notifications.length) return;
   const recipients = new Map();
@@ -103,10 +110,13 @@ export async function deliverWorkspacePush(state, companyId, notifications) {
     if (!user || !session || session.companyId !== companyId || session.userId !== user.id ||
         session.credential !== digest(state.passwords[user.id] || '')) return;
     const messages = recipients.get(user.id);
-    await send(subscription, {
-      id: messages[0].id,
-      title: messages.length === 1 ? messages[0].title : `${messages.length} new CRM updates`,
-      body: 'Open Founder OS to view your notifications.',
-    }).catch((error) => console.warn('Web push failed', { code: error.statusCode || error.code || error.name }));
+    const details = messages.map(pushMessage);
+    const actors = new Set(messages.map((message) => message.actorName || 'Founder OS'));
+    const payload = details.length === 1 ? details[0] : {
+      title: (actors.size === 1 ? [...actors][0] + ': ' : '') + messages.length + ' new CRM updates',
+      body: details.map(({ title, body }) => body ? title + ' - ' + body : title).join('\n').slice(0, 650),
+    };
+    await send(subscription, { id: messages[0].id, ...payload })
+      .catch((error) => console.warn('Web push failed', { code: error.statusCode || error.code || error.name }));
   }));
 }

@@ -1,5 +1,5 @@
 /* Founder OS service worker: app-shell caching + offline fallback. API calls are never cached. */
-const VERSION = 'founderos-v3';
+const VERSION = 'founderos-v4';
 const SHELL = ['/offline.html', '/manifest.json', '/icons/icon-192.png', '/icons/icon-512.png', '/icons/icon-maskable-512.png', '/icons/apple-touch-icon.png'];
 
 self.addEventListener('install', (e) => {
@@ -30,7 +30,7 @@ self.addEventListener('push', (event) => {
   let data = {};
   try { data = event.data?.json() || {}; } catch { /* Use the default notification. */ }
   event.waitUntil(self.registration.showNotification(data.title || 'Founder OS', {
-    body: data.body || 'You have a new CRM notification.',
+    body: data.body ?? 'You have a new CRM notification.',
     icon: '/icons/icon-192.png',
     badge: '/icons/icon-192.png',
     tag: data.id || 'founderos-update',

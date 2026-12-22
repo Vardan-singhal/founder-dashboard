@@ -16,7 +16,7 @@ function Reports() {
   const [tab, setTab] = useState('sales'); const [range, setRange] = useState({ from: toInputDate(subDays(new Date(), 89)), to: toInputDate(new Date()) });
   const params = { from: range.from, to: range.to };
   return <div>
-    <PageHeader title="Reports & Analytics" subtitle="Charts plus tables, filtered by date range. Export any table as CSV." actions={<div className="flex items-end gap-2"><Field label="From"><Input type="date" value={range.from} onChange={(e) => setRange({ ...range, from: e.target.value })} /></Field><Field label="To"><Input type="date" value={range.to} onChange={(e) => setRange({ ...range, to: e.target.value })} /></Field></div>} />
+    <PageHeader title="Reports & Analytics" subtitle="Charts plus tables, filtered by date range. Export any table as CSV." actions={<div className="grid w-full min-w-0 grid-cols-1 items-end gap-2 sm:w-auto sm:grid-cols-2"><Field label="From"><Input type="date" value={range.from} onChange={(e) => setRange({ ...range, from: e.target.value })} /></Field><Field label="To"><Input type="date" value={range.to} onChange={(e) => setRange({ ...range, to: e.target.value })} /></Field></div>} />
     <Tabs className="mb-5" value={tab} onChange={setTab} tabs={[{ key: 'sales', label: 'Sales', icon: TrendingUp }, { key: 'team', label: 'Team', icon: Users }, { key: 'projects', label: 'Projects', icon: FolderKanban }, { key: 'visits', label: 'Visits', icon: MapPin }]} />
     {tab === 'sales' && <SalesReport params={params} />}{tab === 'team' && <TeamReport params={params} />}{tab === 'projects' && <ProjectsReport params={params} />}{tab === 'visits' && <VisitsReport params={params} />}
   </div>;

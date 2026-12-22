@@ -102,7 +102,7 @@ route('POST', '/meetings/:id/action-items/:aid/convert', (ctx) => { ctx.assert('
 const visitView = (db, v) => ({ ...v, employeeName: userName(db, v.employeeId), assignedByName: userName(db, v.assignedBy), leadName: db.leads.find((l) => l.id === v.leadId)?.name || null, clientName: db.clients.find((c) => c.id === v.clientId)?.company || null, timeOnSiteMin: timeOnSiteMinutes(v) });
 function sweepVisits(ctx) {
   const { db, user, now, notify, log, config } = ctx; const s = config.settings;
-  coll(db, user, 'visits').forEach((v) => { if (shouldAutoMarkMissed(v, now, s)) { v.status = 'missed'; v.missedAt = now.toISOString(); v.missedReason = 'Not started within the allowed window'; log('visit.auto_missed', 'visit', v.id, v.purpose); notify([managerOf(db, v.employeeId), v.assignedBy, v.employeeId], { type: 'visit', title: 'Visit marked missed', body: `${userName(db, v.employeeId)} · ${v.purpose}`, link: `/visits/${v.id}`, self: true }); } });
+  coll(db, user, 'visits').forEach((v) => { if (shouldAutoMarkMissed(v, now, s)) { v.status = 'missed'; v.missedAt = now.toISOString(); v.missedReason = 'Not started within the allowed window'; log('visit.auto_missed', 'visit', v.id, v.purpose); notify([managerOf(db, v.employeeId), v.assignedBy, v.employeeId], { type: 'visit', actorId: null, actorName: 'Founder OS', title: 'Visit marked missed', body: `${userName(db, v.employeeId)} · ${v.purpose}`, link: `/visits/${v.id}`, self: true }); } });
 }
 route('GET', '/visits', (ctx) => {
   const { db, user, query } = ctx; ctx.assert('visits', 'view'); sweepVisits(ctx); let list = applyFilters(scopedVisits(db, user), query, ['employeeId', 'status', 'leadId', 'clientId']);
