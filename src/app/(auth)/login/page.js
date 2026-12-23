@@ -6,7 +6,7 @@ import { ArrowRight, LockKeyhole, Mail } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/context/ToastContext';
 import { USE_MOCK_DATA } from '@/lib/config';
-import { Button, Card, Field, Input } from '@/components/ui';
+import { Button, Card, Field, Input, Segmented } from '@/components/ui';
 import { InstallAppButton } from '@/components/InstallAppButton';
 
 const DEMO = [
@@ -17,6 +17,19 @@ const DEMO = [
   { label: 'Site employee', email: 'vikram@nexorainteriors.in' },
 ];
 
+function loginDestination(account) {
+  if (account?.mustChangePassword) return '/reset-password';
+  const next = new URLSearchParams(window.location.search).get('next');
+  if (next?.startsWith('/')) {
+    try {
+      const url = new URL(next, window.location.origin);
+      const appSection = /^\/(dashboard|action-centre|activity|clients|departments|employees|enquiries|invoices|leads|meetings|notifications|projects|quotations|reports|search|settings|tasks|tracking|visits)(?:\/|$)/;
+      if (url.origin === window.location.origin && appSection.test(url.pathname)) return url.pathname + url.search + url.hash;
+    } catch { /* Use the dashboard if the destination is invalid. */ }
+  }
+  return '/dashboard';
+}
+
 export default function LoginPage() {
   const { login, user, loading } = useAuth();
   const toast = useToast();
@@ -24,20 +37,18 @@ export default function LoginPage() {
   const [form, setForm] = useState({ email: '', password: '' });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [loginType, setLoginType] = useState('owner');
 
-  useEffect(() => { if (!loading && user) router.replace(user.mustChangePassword ? '/reset-password' : '/dashboard'); }, [user, loading, router]);
+  useEffect(() => { if (!loading && user) router.replace(loginDestination(user)); }, [user, loading, router]);
   const submit = async (e, creds) => {
     e?.preventDefault();
     const c = creds || form;
+    const destination = loginDestination();
     setBusy(true); setError('');
     try {
       const account = await login(c.email, c.password);
-      if (account?.mustChangePassword) {
-        router.replace('/reset-password');
-      } else {
-        toast.success('Welcome back');
-        router.replace('/dashboard');
-      }
+      if (!account?.mustChangePassword) toast.success('Welcome back');
+      router.replace(account?.mustChangePassword ? '/reset-password' : destination);
     }
     catch (err) { setError(err.message); }
     finally { setBusy(false); }
@@ -53,6 +64,10 @@ export default function LoginPage() {
 
       <Card dense padded={false} className="overflow-hidden">
         <form onSubmit={submit} className="space-y-5 p-6 sm:p-7">
+          <div className="space-y-2">
+            <Segmented value={loginType} onChange={setLoginType} options={[{ value: 'owner', label: 'Owner login' }, { value: 'staff', label: 'Employee login' }]} />
+            {loginType === 'staff' && <p className="text-xs leading-relaxed text-[var(--muted)]">Employees and managers can sign in with their work email and password. First time? Use the temporary password from your welcome email.</p>}
+          </div>
           <Field label="Work email" required>
             <div className="relative"><Mail className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--muted)]" strokeWidth={1.8} aria-hidden="true" /><Input type="email" aria-label="Work email" autoComplete="email" required value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} placeholder="you@company.com" className="fo-input-icon" /></div>
           </Field>

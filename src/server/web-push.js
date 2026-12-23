@@ -60,7 +60,7 @@ export async function pushRequest({ user, session, path, body }) {
     const subscription = await collection.findOne(scope);
     if (!subscription) throw new ApiError(404, 'Enable push notifications on this device first.');
     try {
-      await send(subscription, { id: 'test-' + Date.now(), title: 'Founder OS', body: 'Push notifications are working on this device.' });
+      await send(subscription, { id: 'test-' + Date.now(), title: 'Founder OS', body: 'Push notifications are working on this device.', link: '/notifications', mode: session.mode === 'web' ? 'web' : 'pwa' });
       return { accepted: true };
     } catch {
       throw new ApiError(502, 'The browser push service did not accept the notification. Try enabling notifications again.');
@@ -90,9 +90,12 @@ export async function deliverWorkspacePush(state, companyId, notifications) {
   const recipients = new Map();
   for (const notification of notifications) {
     if (notification.companyId !== companyId) continue;
-    const entries = recipients.get(notification.userId) || [];
+    const byLink = recipients.get(notification.userId) || new Map();
+    const link = notification.link || '/notifications';
+    const entries = byLink.get(link) || [];
     entries.push(notification);
-    recipients.set(notification.userId, entries);
+    byLink.set(link, entries);
+    recipients.set(notification.userId, byLink);
   }
   if (!recipients.size) return;
   const db = getDb();
@@ -109,14 +112,15 @@ export async function deliverWorkspacePush(state, companyId, notifications) {
     const session = activeSessions.get(subscription.sessionId);
     if (!user || !session || session.companyId !== companyId || session.userId !== user.id ||
         session.credential !== digest(state.passwords[user.id] || '')) return;
-    const messages = recipients.get(user.id);
-    const details = messages.map(pushMessage);
-    const actors = new Set(messages.map((message) => message.actorName || 'Founder OS'));
-    const payload = details.length === 1 ? details[0] : {
-      title: (actors.size === 1 ? [...actors][0] + ': ' : '') + messages.length + ' new CRM updates',
-      body: details.map(({ title, body }) => body ? title + ' - ' + body : title).join('\n').slice(0, 650),
-    };
-    await send(subscription, { id: messages[0].id, ...payload })
-      .catch((error) => console.warn('Web push failed', { code: error.statusCode || error.code || error.name }));
+    await Promise.all([...recipients.get(user.id)].map(async ([link, messages]) => {
+      const details = messages.map(pushMessage);
+      const actors = new Set(messages.map((message) => message.actorName || 'Founder OS'));
+      const payload = details.length === 1 ? details[0] : {
+        title: (actors.size === 1 ? [...actors][0] + ': ' : '') + messages.length + ' new CRM updates',
+        body: details.map(({ title, body }) => body ? title + ' - ' + body : title).join('\n').slice(0, 650),
+      };
+      await send(subscription, { id: messages[0].id, ...payload, link, mode: session.mode === 'web' ? 'web' : 'pwa' })
+        .catch((error) => console.warn('Web push failed', { code: error.statusCode || error.code || error.name }));
+    }));
   }));
 }

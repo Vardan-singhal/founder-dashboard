@@ -6,7 +6,7 @@ import { useWebIdleSession } from '@/hooks/useWebIdleSession';
 const Ctx = createContext(null);
 export function AuthProvider({ children }) {
   const [state, setState] = useState({ loading: true, user: null, company: null, permissions: null, settings: null, directory: [], departments: [] });
-  useWebIdleSession(state.user?.id);
+  useWebIdleSession(state.user?.mustChangePassword ? null : state.user?.id);
   const load = useCallback(async (reportError = false) => {
     if (!USE_COOKIE_SESSION && !getToken()) { setState((s) => ({ ...s, loading: false, user: null })); return; }
     try {

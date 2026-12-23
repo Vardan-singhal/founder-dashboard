@@ -37,9 +37,9 @@ export default function FirstPasswordPage() {
     setBusy(true);
     try {
       await authService.changePassword(form.currentPassword, form.newPassword);
-      toast.success('Password updated. Sign in again with your new password.');
-      await refresh();
-      router.replace('/login');
+      await refresh(true);
+      toast.success('Password updated. Welcome to your workspace!');
+      router.replace('/dashboard');
     } catch (failure) {
       setError(failure.message);
     } finally {

@@ -107,7 +107,7 @@ Departments are workspace records with `id`, `companyId`, and `name`. Use `GET /
 
 Employee deletion requires the Employees Delete permission. Owners may delete staff accounts. Managers with that permission may delete only their direct-report employees. Protect the owner and the current actor's account. Preserve business records and move open assignments to a remaining manager or the owner. End access to personal tracking and notifications for the removed account.
 
-In the live API, new staff receive a 24-hour temporary password and a sign-in link by email. Creation also returns `invitationStatus` as `accepted` or `failed`, independent of whether the account was saved. A first-login session can call `/auth/me`, change the temporary password, or sign out. Changing the temporary password returns `{ ok: true, signInRequired: true }` and ends the first-login session.
+In the live API, new staff receive a 24-hour temporary password and a sign-in link by email. Creation also returns `invitationStatus` as `accepted` or `failed`, independent of whether the account was saved. A first-login session can call `/auth/me`, change the temporary password, or sign out. Changing the temporary password returns `{ ok: true }`, replaces the temporary session with a new authenticated session, and allows the staff member to continue to the dashboard.
 
 ### Leads
 | Method | Path | Notes |

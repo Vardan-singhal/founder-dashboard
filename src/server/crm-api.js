@@ -193,7 +193,7 @@ async function authenticated(request, { workspaces, sessions, limits }, path, qu
         delete user.mustChangePassword;
         delete user.temporaryPasswordIssuedAt;
         delete user.temporaryPasswordExpiresAt;
-        return { signInRequired: true };
+        return { user, newCredential: state.passwords[user.id], firstPasswordChanged: true };
       }
       return { user, newCredential: state.passwords[user.id] };
     }
@@ -336,19 +336,21 @@ async function authenticated(request, { workspaces, sessions, limits }, path, qu
     const delay = request.method === 'POST' ? body.activityDelay ?? null : undefined;
     return NextResponse.json({ data: await webSessionStatus(sessions, session, delay) }, { headers: noStore });
   }
-  if (outcome.signInRequired) {
-    await sessions.deleteMany({ companyId: session.companyId, userId: session.userId, credential: session.credential }).catch((error) => {
-      console.warn('Expired staff sessions could not be removed', { code: error.code || error.name });
-    });
-    return sessionResponse(request, { ok: true, signInRequired: true });
-  }
   if (outcome.push) {
     if (path === '/push/test' || path === '/push/subscribe') {
       await rateLimit(request, limits, `push:${session.userId}`, 20, 600);
     }
     return NextResponse.json({ data: await pushRequest(outcome.push) }, { headers: noStore });
   }
-  if (outcome.newCredential) return issueSession(request, sessions, outcome.user, outcome.newCredential, { ok: true }, token);
+  if (outcome.newCredential) {
+    const response = await issueSession(request, sessions, outcome.user, outcome.newCredential, { ok: true }, token);
+    if (outcome.firstPasswordChanged) {
+      await sessions.deleteMany({ companyId: session.companyId, userId: session.userId, credential: session.credential }).catch((error) => {
+        console.warn('Expired staff sessions could not be removed', { code: error.code || error.name });
+      });
+    }
+    return response;
+  }
   if (path === '/company' && request.method === 'DELETE') {
     return sessionResponse(request, outcome.data);
   }

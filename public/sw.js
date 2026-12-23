@@ -1,4 +1,4 @@
-const VERSION = 'founderos-v8';
+const VERSION = 'founderos-v9';
 const APP_ICON = '/icons/icon-192.png?v=arka';
 const SHELL = [
   '/offline.html', '/manifest.json', '/icons/arka-logo.png', APP_ICON,
@@ -29,6 +29,18 @@ self.addEventListener('fetch', (e) => {
 });
 self.addEventListener('message', (e) => { if (e.data === 'SKIP_WAITING') self.skipWaiting(); });
 
+function notificationPath(value) {
+  if (typeof value === 'string' && value.startsWith('/')) {
+    try {
+      const url = new URL(value, self.location.origin);
+      if (url.origin === self.location.origin && !url.pathname.startsWith('/api/')) {
+        return url.pathname + url.search + url.hash;
+      }
+    } catch { /* Ignore invalid notification links. */ }
+  }
+  return '/notifications';
+}
+
 self.addEventListener('push', (event) => {
   let data = {};
   try { data = event.data?.json() || {}; } catch { /* Use the default notification. */ }
@@ -37,21 +49,30 @@ self.addEventListener('push', (event) => {
     icon: APP_ICON,
     badge: APP_ICON,
     tag: data.id || 'founderos-update',
-    data: { url: '/notifications' },
+    data: { url: notificationPath(data.link), mode: data.mode },
   }));
 });
 
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
   event.waitUntil((async () => {
-    const url = new URL('/notifications', self.location.origin).href;
-    const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
-    const existing = windows.find((client) => new URL(client.url).origin === self.location.origin);
-    if (existing) {
-      await existing.navigate(url);
-      await existing.focus();
-    } else {
-      await self.clients.openWindow(url);
+    const { url: target, mode } = event.notification.data || {};
+    const url = new URL(notificationPath(target), self.location.origin).href;
+    if (mode === 'pwa') {
+      // Let the browser launch or reuse the installed app instead of selecting a browser tab.
+      try {
+        await self.clients.openWindow(url);
+        return;
+      } catch { /* Fall back to an existing CRM window if opening fails. */ }
     }
+    const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    const existing = windows.find((client) => client.url === url) || windows.find((client) => new URL(client.url).origin === self.location.origin);
+    if (existing) {
+      try {
+        const client = existing.url === url ? existing : await existing.navigate(url);
+        if (client) { await client.focus(); return; }
+      } catch { /* Open a CRM window if the previous client closed or navigation failed. */ }
+    }
+    await self.clients.openWindow(url);
   })());
 });
